@@ -25,6 +25,7 @@ import styles from "./workspace.module.css";
 import { Dialog } from "./dialog";
 import { interviewRequest } from "./request";
 import { InterviewAvatar } from "./interview-avatar";
+import { questionPracticeHref } from "@/lib/interview/question-link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 /**
@@ -91,7 +92,7 @@ export function FullInterview({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const reportOpened = useRef<string | null>(null);
-  const questionHref = (id: string) => `/app/interview?${new URLSearchParams({ ...questionBase, q: id }).toString()}`;
+  const questionHref = (id: string) => questionPracticeHref(questionBase, id);
   const [tone, setTone] = useState<Tone>("neutral");
   const [voice, setVoice] = useState(true);
   const [handsFree, setHandsFree] = useState(true);
