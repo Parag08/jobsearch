@@ -185,7 +185,7 @@ test("past sessions keeps a company's question practice out of other preparation
   await past.click();
   const session = history.getByRole("article").filter({ hasText: prompt });
   await expect(session).toHaveCount(1);
-  await session.getByText(prompt, { exact: true }).click();
+  await session.getByText("Review question", { exact: true }).click();
   await session.getByText("Transcript", { exact: true }).click();
   await expect(session.getByText(response, { exact: false })).toBeVisible();
 
