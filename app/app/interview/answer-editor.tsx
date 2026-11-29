@@ -1,8 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { useNavigationGuard } from "../navigation-guard";
-import { Dialog } from "./dialog";
+import { useQuestionDraft } from "./question-drafts";
 import { interviewRequest } from "./request";
 import { probeStoryAction, rewriteModelAnswerAction, saveAnswerAction, type ModelAnswerState, type ProbeState, type SaveState } from "../actions";
 import type { AnswerMode } from "@/lib/repos/answers";
@@ -42,19 +41,25 @@ export function AnswerEditor({
   const [baseline, setBaseline] = useState(JSON.stringify(initial));
   const dirty = JSON.stringify({ ...draft, mode }) !== baseline;
   const meaningful = (mode === "free" ? draft.body : [draft.situation, draft.task, draft.action, draft.result].join(" ")).trim().length > 0;
-  const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const continuing = useRef<(() => void) | null>(null);
-  useNavigationGuard(dirty, (next) => setLeaving(() => next), { formSelector: "[data-answer-editor]", navigateEvent: "interview:navigate" });
-  const [saveState, save, saving] = useActionState<SaveState | null, FormData>(async (prev, fd) => {
-    const result = await interviewRequest(saveAnswerAction(prev, fd));
+  const [saveState, setSaveState] = useState<SaveState | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function persist(fd: FormData): Promise<boolean> {
+    setSaving(true);
+    const result = await interviewRequest(saveAnswerAction(null, fd));
     if (result.saved) {
       setBaseline(JSON.stringify({ ...draft, mode }));
       setSavedDraft({ ...draft, mode });
-      if (continuing.current) { continuing.current(); continuing.current = null; setLeaving(null); }
     }
-    else continuing.current = null;
-    return result;
-  }, null);
+    setSaveState(result);
+    setSaving(false);
+    return Boolean(result.saved);
+  }
+  const save = async (fd: FormData) => { await persist(fd); };
+  useQuestionDraft("answer", dirty, () => persist(new FormData(form.current!)), () => {
+    setDraft(savedDraft);
+    setMode(savedDraft.mode);
+    setBaseline(JSON.stringify(savedDraft));
+  });
   const [probe, askInterviewer, probing] = useActionState<ProbeState | null, FormData>((prev, fd) => interviewRequest(probeStoryAction(prev, fd)), null);
   const [rewrite, rewriteAsModel, rewriting] = useActionState<ModelAnswerState | null, FormData>(async (prev, fd) => {
     const result = await interviewRequest(rewriteModelAnswerAction(prev, fd));
@@ -117,7 +122,6 @@ export function AnswerEditor({
         {saveState?.error && <span className={ui.warn}>{saveState.error}</span>}
         {probe?.error && <span className={ui.warn}>{probe.error}</span>}
       </div>
-      {leaving && <Dialog title="Save your changes?" onClose={() => setLeaving(null)}><p>Your answer has unsaved edits.</p><footer><button type="button" className={ui.btn} onClick={() => setLeaving(null)}>Keep editing</button><button type="button" className={ui.btn} onClick={() => { setBaseline(JSON.stringify({ ...draft, mode })); leaving(); setLeaving(null); }}>Discard edits</button><button type="button" className={ui.btn} data-primary="" disabled={saving} onClick={() => { continuing.current = leaving; form.current?.requestSubmit(form.current.querySelector<HTMLButtonElement>("[data-save-answer]")!); }}>Save & continue</button></footer>{saveState?.error && <p role="alert">{saveState.error}</p>}</Dialog>}
 
       {probe?.questions && probe.questions.length > 0 && (
         <div className={ui.callout}>

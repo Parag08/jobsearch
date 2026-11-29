@@ -10,6 +10,7 @@ import type { Question, QuestionGroup } from "@/lib/interview/questions";
 import { behaviouralView } from "@/lib/interview/scope";
 import { outOfFive, outOfFiveLabel } from "@/lib/interview/score";
 import { addCustomQuestionAction, removeCustomQuestionAction, type AddQuestionState } from "../actions";
+import { QuestionDrafts } from "./question-drafts";
 import { AnswerEditor } from "./answer-editor";
 import { ModelAnswerPanel } from "./model-answer-panel";
 import { SOURCE_LABEL, type ModelAnswer } from "@/lib/interview/model-answer";
@@ -351,7 +352,7 @@ function QuestionWorkspace({
 }) {
   const [tab, setTab] = useState("answer");
   return (
-    <>
+    <QuestionDrafts>
       <nav className={styles.tabs} aria-label="Question material" data-material={tab}>{[["answer", "Your answer"], ["model", "Model answer"], ["play", "Role-play"]].map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
       <div hidden={tab !== "answer"}>
         <details className={styles.rubric}>
@@ -375,7 +376,7 @@ function QuestionWorkspace({
         <p className={ui.sub}>Example exchange · not a live interview</p>
         {tab === "play" && <RolePlayPanel questionId={questionId} initial={rolePlay} modelAnswer={answer?.text ?? null} />}
       </div>
-    </>
+    </QuestionDrafts>
   );
 }
 

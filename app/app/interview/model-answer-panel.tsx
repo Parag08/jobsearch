@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useRef, useState } from "react";
 import { saveModelAnswerAction, type ModelAnswerState } from "../actions";
 import type { ModelAnswer } from "@/lib/interview/model-answer";
 import ui from "../ui.module.css";
 import { interviewRequest } from "./request";
+import { useQuestionDraft } from "./question-drafts";
 
 /**
  * The model answer for one question: read it, close it, then answer in your own words -
@@ -15,11 +16,21 @@ import { interviewRequest } from "./request";
 export function ModelAnswerPanel({ questionId, answer }: { questionId: string; answer: ModelAnswer | null }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(answer?.text ?? "");
-  const [state, save, saving] = useActionState<ModelAnswerState | null, FormData>(async (prev, fd) => {
-    const r = await interviewRequest(saveModelAnswerAction(prev, fd));
+  const form = useRef<HTMLFormElement>(null);
+  const [state, setState] = useState<ModelAnswerState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const discard = () => { setText(answer?.text ?? ""); setEditing(false); };
+  async function persist(fd: FormData): Promise<boolean> {
+    if (!text.trim()) { setState({ error: "Write a model answer before saving." }); return false; }
+    setSaving(true);
+    const r = await interviewRequest(saveModelAnswerAction(null, fd));
     if (r.saved) setEditing(false);
-    return r;
-  }, null);
+    setState(r);
+    setSaving(false);
+    return Boolean(r.saved);
+  }
+  const save = async (fd: FormData) => { await persist(fd); };
+  useQuestionDraft("model", editing && text !== (answer?.text ?? ""), () => persist(new FormData(form.current!)), discard);
 
   if (!answer && !editing) {
     return (
@@ -37,7 +48,7 @@ export function ModelAnswerPanel({ questionId, answer }: { questionId: string; a
   return (
     <>
       {editing ? (
-        <form className={ui.stack} action={save} data-dirty={text !== (answer?.text ?? "")} data-answer-editor="">
+        <form ref={form} className={ui.stack} action={save} data-dirty={text !== (answer?.text ?? "")} data-answer-editor="">
           <input type="hidden" name="questionId" value={questionId} />
           <textarea name="modelAnswer" className={ui.answerBox} value={text} onChange={(e) => setText(e.target.value)} aria-label="Model answer" />
           <div className={ui.editorFoot}>
