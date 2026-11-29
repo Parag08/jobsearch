@@ -110,7 +110,8 @@ export function BehaviouralView({
     new Set(bestScore.keys()),
   );
   const { scope, companies, questions } = view;
-  const selected = questions.find((q) => q.id === view.selectedId);
+  const missingQuestion = Boolean(selectedParam && !questions.some((q) => q.id === selectedParam));
+  const selected = missingQuestion ? undefined : questions.find((q) => q.id === view.selectedId);
 
   const written = questions.filter((q) => hasText(byQuestion.get(q.id))).length;
   const practised = questions.filter((q) => bestScore.has(q.id)).length;
@@ -160,7 +161,7 @@ export function BehaviouralView({
   if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview applicationId={base.application} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => show(questionHref(selected.id))} context={lockedCompany ? company[0]?.company ?? "" : "General practice"} /></div>;
 
   return (
-    <div className={styles.questions} data-detail={Boolean(params.get("q"))}>
+    <div className={styles.questions} data-detail={Boolean(selectedParam && selected)}>
       <aside className={styles.sidebar} aria-label="Questions">
         {!lockedCompany && (
           <div className={ui.qsideHead}>
@@ -178,6 +179,7 @@ export function BehaviouralView({
         )}
 
         <b>Questions <span className={ui.sectionMeta}>{questions.length}</span></b>
+        {missingQuestion && <p role="status">That question is no longer available. Choose another question below.</p>}
         <input type="search" className={ui.input} aria-label="Find a question" placeholder="Find a question" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className={styles.filters} aria-label="Filter questions">{[["all", "All"], ["new", "Not practised"], ["notes", "With notes"]].map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
         <p className={ui.sub}>{practised} practised · {written} with notes</p>
