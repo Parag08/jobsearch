@@ -19,7 +19,7 @@ export function PastSessions({ fullSessions, attempts, questions, base }: { full
       <div className={styles.roomHead}><b>Single question · {a.createdAt.slice(0, 10) || "Date unavailable"}</b><span>{outOfFive(a.overall)}</span></div>
       <p>{sharedLabels.has(a.questionId) ? `Shared company practice · ${sharedLabels.get(a.questionId)} · role not recorded` : byId.get(a.questionId)}</p>
       <p className={ui.sub}>{a.improvements[0] ?? "Review your answer and feedback."}</p>
-      <details><summary>Review question</summary><ScoreCard result={{ overall: a.overall, scores: a.scores, strengths: a.strengths, improvements: a.improvements, model: a.model }} /><details><summary>Transcript</summary><p style={{ whiteSpace: "pre-wrap" }}>{a.transcript}</p></details><Link href={`/app/interview?${new URLSearchParams({ ...base, q: a.questionId })}`}>Retry question</Link></details>
+      <details><summary>Review question</summary>{a.durationSeconds !== null && <p>Duration: {Math.floor(a.durationSeconds / 60)}:{String(a.durationSeconds % 60).padStart(2, "0")}</p>}<ScoreCard result={{ overall: a.overall, scores: a.scores, strengths: a.strengths, improvements: a.improvements, model: a.model }} /><details><summary>Transcript</summary><p style={{ whiteSpace: "pre-wrap" }}>{a.transcript}</p></details><Link href={`/app/interview?${new URLSearchParams({ ...base, q: a.questionId })}`}>Retry question</Link></details>
     </article>)}
   </section>;
 }

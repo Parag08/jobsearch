@@ -25,7 +25,7 @@ import styles from "./workspace.module.css";
 import { Dialog } from "./dialog";
 import { interviewRequest } from "./request";
 import { InterviewAvatar } from "./interview-avatar";
-import { resumeMockAction } from "../actions";
+import { resumeMockAction, saveMockProgressAction } from "../actions";
 
 /**
  * A behavioural mock interview that feels like a call: an AI interviewer (a Three.js agent)
@@ -104,6 +104,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   const [micLevel, setMicLevel] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [clock, setClock] = useState(0);
+  const clockRef = useRef(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Ended before there was enough to score: say so, offer a retry - no error loop. */
   const [endedEarly, setEndedEarly] = useState(false);
@@ -199,7 +200,10 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
         setCaption(last ? { who: "Interviewer", text: last.text } : null);
       }
       setMicLevel(mic.current ? mic.current.level() : 0);
-      if (startedAt && sessionRef.current?.status === "running" && !pausedRef.current) setClock((Date.now() - startedAt) / 1000);
+      if (startedAt && sessionRef.current?.status === "running" && !pausedRef.current) {
+        clockRef.current = (Date.now() - startedAt) / 1000;
+        setClock(clockRef.current);
+      }
     }, 100);
     return () => clearInterval(id);
   }, [session, startedAt]);
@@ -414,7 +418,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setDraft("");
     setError(null);
     const g = gen.current;
-    const r = await interviewRequest(mockTurnAction({ sessionId, answer, turns: s.turns.length }));
+    const r = await interviewRequest(mockTurnAction({ sessionId, answer, turns: s.turns.length, durationSeconds: clockRef.current }));
     if (endedRef.current || g !== gen.current) return; // you left the call while it was thinking
     const restore = () => {
       draftRef.current = answer;
@@ -462,7 +466,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     const v = answer ? voiceFor(answer) : null;
     const voiceSummary = combineVoice(v ? [...spoken.current, v] : spoken.current);
     const g = gen.current;
-    const r = await interviewRequest(mockFeedbackAction({ sessionId, answer: answer || undefined, voice: voiceSummary }));
+    const r = await interviewRequest(mockFeedbackAction({ sessionId, answer: answer || undefined, voice: voiceSummary, durationSeconds: clockRef.current }));
     if (g !== gen.current) return;
     setBusy(null);
     busyRef.current = null;
@@ -549,11 +553,12 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     }
     setBusy("turn");
     busyRef.current = "turn";
-    const r = await interviewRequest(endMockAction({ sessionId: id, answer: pending, turns: s.turns.length }));
+    const r = await interviewRequest(endMockAction({ sessionId: id, answer: pending, turns: s.turns.length, durationSeconds: clockRef.current }));
     setBusy(null);
     busyRef.current = null;
     if (r.error || !r.session) { endedRef.current = false; setError(r.error ?? "Could not end the interview. Try again."); return; }
     const closed = r.session;
+    setClock(closed.durationSeconds ?? clockRef.current);
     setSession(closed);
     sessionRef.current = closed;
     setDraft("");
@@ -690,16 +695,26 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setBusy(null);
     if (r.error || !r.session) { setSavedId(null); return setError(r.error ?? "Could not resume."); }
     sessionIdRef.current = savedId;
-    setSession(r.session); sessionRef.current = r.session; setStartedAt(Date.now());
+    setSession(r.session); sessionRef.current = r.session;
+    clockRef.current = r.session.durationSeconds ?? 0;
+    setClock(clockRef.current);
+    setStartedAt(Date.now() - clockRef.current * 1000);
     setEndedEarly(r.session.status === "done" && !canScore(r.session));
     if (r.session.status === "running") {
       try { setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? ""); } catch { /* storage unavailable */ }
     }
   }
-  function saveAndLeave() {
+  async function saveAndLeave() {
     try {
       if (sessionIdRef.current) sessionStorage.setItem(`interview:draft:${sessionIdRef.current}`, `${draftRef.current} ${interimRef.current}`.trim());
     } catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
+    const id = sessionIdRef.current;
+    if (id) {
+      setBusy("turn");
+      const r = await interviewRequest(saveMockProgressAction({ sessionId: id, durationSeconds: clockRef.current }));
+      setBusy(null);
+      if (r.error) return setError(r.error);
+    }
     stopListening(); stopSpeaking(); onClose();
   }
 

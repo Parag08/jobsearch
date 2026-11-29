@@ -665,6 +665,21 @@ export async function discardMockAction(input: { sessionId: string }): Promise<v
 
 const LOST = "That interview could not be found. Start it again.";
 
+function mockDuration(session: MockSession, measured: unknown): number | undefined {
+  if (session.status === "done" && session.durationSeconds !== undefined) return session.durationSeconds;
+  return typeof measured === "number" && Number.isFinite(measured)
+    ? Math.max(session.durationSeconds ?? 0, Math.max(0, Math.min(604800, Math.floor(measured))))
+    : session.durationSeconds;
+}
+
+export async function saveMockProgressAction(input: { sessionId: string; durationSeconds: number }): Promise<{ error?: string }> {
+  const { db, userId } = await ws();
+  const session = await loadMock(db, userId, input.sessionId);
+  if (!session) return { error: LOST };
+  if (session.status === "running") await saveMockSession(db, userId, input.sessionId, { ...session, durationSeconds: mockDuration(session, input.durationSeconds) }, new Date().toISOString());
+  return {};
+}
+
 /** Resume the owned, server-side copy; never accept a session supplied by the browser. */
 export async function resumeMockAction(input: { sessionId: string; questionId: string; applicationId?: string }): Promise<MockTurnResult> {
   const { db, userId } = await ws();
@@ -674,7 +689,7 @@ export async function resumeMockAction(input: { sessionId: string; questionId: s
 }
 
 /** Ending a short mock is still a persisted transition, even when there is nothing to score. */
-export async function endMockAction(input: { sessionId: string; answer?: string; turns?: number }): Promise<MockTurnResult> {
+export async function endMockAction(input: { sessionId: string; answer?: string; turns?: number; durationSeconds?: number }): Promise<MockTurnResult> {
   const { db, userId } = await ws();
   const session = await loadMock(db, userId, input.sessionId);
   if (!session) return { error: LOST };
@@ -688,7 +703,7 @@ export async function endMockAction(input: { sessionId: string; answer?: string;
   const now = new Date().toISOString();
   // A saved answer can still be in a stale browser draft after its response was lost.
   const pending = stale ? null : edited;
-  const closed = closeMock(session, pending, now);
+  const closed = { ...closeMock(session, pending, now), durationSeconds: mockDuration(session, input.durationSeconds) };
   await saveMockSession(db, userId, input.sessionId, closed, now);
   return { sessionId: input.sessionId, session: closed };
 }
@@ -711,7 +726,7 @@ async function loadMock(db: Parameters<typeof getMockSession>[0], userId: string
  * replaced. If the model fails, a safe stock follow-up keeps the interview moving. The
  * session is kept on the server and saved every turn, so it only ever moves forward.
  */
-export async function mockTurnAction(input: { sessionId: string; answer: string; turns?: number }): Promise<MockTurnResult> {
+export async function mockTurnAction(input: { sessionId: string; answer: string; turns?: number; durationSeconds?: number }): Promise<MockTurnResult> {
   const w = await ws();
   const { db, userId } = w;
   const s = await loadMock(db, userId, input.sessionId);
@@ -725,6 +740,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   const { question, context } = found;
   const answer = input.answer.trim();
   if (!answer) return { error: "Say or type something first." };
+  s.durationSeconds = mockDuration(s, input.durationSeconds);
 
   const written = await writtenAnswerFor(question.id);
   const now = new Date().toISOString();
@@ -803,6 +819,7 @@ export interface MockFeedbackResult extends ScoreResult {
 export async function mockFeedbackAction(input: {
   sessionId: string;
   answer?: string;
+  durationSeconds?: number;
   /** Delivery numbers from the page - never audio. Validated; ignored if malformed. */
   voice?: unknown;
 }): Promise<MockFeedbackResult> {
@@ -810,7 +827,7 @@ export async function mockFeedbackAction(input: {
   const { db, userId } = w;
   const stored = await loadMock(db, userId, input.sessionId);
   if (!stored) return { error: LOST };
-  let s: MockSession = stored;
+  let s: MockSession = { ...stored, durationSeconds: mockDuration(stored, input.durationSeconds) };
   const found = await findQuestion(db, userId, s.questionId, s.applicationId);
   if (!found) return { error: "Unknown question." };
   const { question, context } = found;
@@ -829,7 +846,7 @@ export async function mockFeedbackAction(input: {
 
   // Length, pace and "I" vs "we" are judged on the main answer - follow-ups are short by design.
   const first = s.turns.find((t) => t.role === "candidate")?.text ?? "";
-  const signals = deliverySignals(first, null);
+  const signals = deliverySignals(first, s.durationSeconds);
   // Numbers said aloud are checked against the written answer and the model answer together.
   const { saidNotWritten } = numberDrift(said, [await writtenAnswerFor(question.id), found.modelAnswer ?? ""].join(" "));
   const fillers = fillerReport(said);
@@ -870,7 +887,7 @@ export async function mockFeedbackAction(input: {
   await saveAttempt(db, userId, {
     questionId: question.id,
     transcript: mockTranscript(s),
-    durationSeconds: null,
+    durationSeconds: s.durationSeconds ?? null,
     scores: debrief.scores,
     overall,
     strengths: debrief.strengths,
