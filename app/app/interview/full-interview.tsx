@@ -394,6 +394,7 @@ export function FullInterview({
     setSession(r.session);
     setSessionId(id);
     setDebrief(r);
+    setClock(r.durationSeconds ?? 0);
   }
 
   async function send(opts: { cutIn?: boolean } = {}) {
@@ -533,7 +534,7 @@ export function FullInterview({
     busyRef.current = "feedback";
     setError(null);
     const v = pending ? voiceFor(pending) : null;
-    const r = await interviewRequest(finishFullAction({ sessionId: id, answer: pending || undefined, voice: combineVoice(v ? [...spoken.current, v] : spoken.current) }));
+    const r = await interviewRequest(finishFullAction({ sessionId: id, answer: pending || undefined, durationSeconds: clock, voice: combineVoice(v ? [...spoken.current, v] : spoken.current) }));
     setBusy(null);
     busyRef.current = null;
     if (r.session) {
@@ -544,6 +545,7 @@ export function FullInterview({
     setDraft("");
     setDebrief(r);
     reportOpened.current = id;
+    setClock(r.durationSeconds ?? clock);
     const query = new URLSearchParams(params.toString());
     query.set("report", id);
     router.replace(`/app/interview?${query}`, { scroll: false });

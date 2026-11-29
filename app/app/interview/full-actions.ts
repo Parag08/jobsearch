@@ -195,6 +195,7 @@ export interface FullDebriefResult {
   saidNotWritten?: string[];
   fillers?: FillerReport;
   voice?: VoiceSummary | null;
+  durationSeconds?: number;
   hedges?: Record<string, number>;
   model?: string;
   /** Your ratings of the interviewer's lines, by turn index. */
@@ -202,14 +203,18 @@ export interface FullDebriefResult {
 }
 
 /** End (if still running) and score the whole interview: one premium call. */
-export async function finishFullAction(input: { sessionId: string; answer?: string; voice?: unknown }): Promise<FullDebriefResult> {
+export async function finishFullAction(input: { sessionId: string; answer?: string; voice?: unknown; durationSeconds?: number }): Promise<FullDebriefResult> {
   const w = await ws();
   const stored = await getFullSession(w.db, w.userId, input.sessionId);
   if (!stored) return { error: "That interview could not be found." };
   let s = parseFullSession(stored.session);
+  const durationSeconds = typeof input.durationSeconds === "number" && Number.isFinite(input.durationSeconds)
+    ? Math.max(0, Math.min(604800, Math.floor(input.durationSeconds)))
+    : stored.reportDetails?.durationSeconds;
+  const voice = parseVoiceSummary(input.voice) ?? stored.reportDetails?.voice ?? null;
   if (s.status === "running") {
     s = closeFull(s, input.answer ?? null, new Date().toISOString());
-    await saveFullSession(w.db, w.userId, stored.id, s);
+    await saveFullSession(w.db, w.userId, stored.id, { ...s, reportDetails: { durationSeconds, voice } });
   }
   if (!canScoreFull(s)) return { error: "There is not enough to give feedback on yet - answer a question first.", sessionId: stored.id, session: s };
   if (!aiReady(w)) return { error: NO_AI, sessionId: stored.id, session: s };
@@ -220,7 +225,6 @@ export async function finishFullAction(input: { sessionId: string; answer?: stri
   const writtenAll = (await Promise.all(topicsAsked(s).map((id) => writtenAnswerText(w.db, w.userId, id)))).join(" ");
   const { saidNotWritten } = numberDrift(said, [writtenAll, ...Object.values(modelAnswers)].join(" "));
   const fillers = fillerReport(said);
-  const voice = parseVoiceSummary(input.voice);
   const hedges = hedgeCounts(said);
   const model = w.cannedAi ? "demo" : premiumModel(await envFor(w.db, w.userId));
   const prompt = buildFullDebriefPrompt({ session: s, modelAnswers, delivery: voicePromptLine(voice, hedges), fillers: fillerLine(fillers) });
@@ -235,7 +239,7 @@ export async function finishFullAction(input: { sessionId: string; answer?: stri
   }
 
   const overall = overallScore(debrief.scores);
-  await finishFullSession(w.db, w.userId, stored.id, { session: s, ...debrief, overall, model });
+  await finishFullSession(w.db, w.userId, stored.id, { session: s, ...debrief, overall, model, reportDetails: { durationSeconds, voice, saidNotWritten } });
   revalidatePath("/app/interview");
   return {
     sessionId: stored.id,
@@ -246,6 +250,7 @@ export async function finishFullAction(input: { sessionId: string; answer?: stri
     saidNotWritten,
     fillers,
     voice,
+    durationSeconds,
     hedges,
     model,
   };
@@ -256,10 +261,20 @@ export async function fullDebriefAction(sessionId: string, applicationId?: strin
   const w = await ws();
   const stored = await getFullSession(w.db, w.userId, sessionId);
   if (!stored || (applicationId !== undefined && stored.applicationId !== applicationId) || stored.status !== "done") return { error: "No saved review for that interview." };
-  if (!stored.scores || stored.overall === null) return { error: "Your transcript is saved. Feedback is unavailable; you can retry below.", sessionId: stored.id, session: parseFullSession(stored.session) };
+  const session = parseFullSession(stored.session);
+  const said = session.turns.filter((t) => t.role === "candidate").map((t) => t.text).join(" ");
+  const first = session.turns.find((t) => t.role === "candidate")?.text ?? "";
+  const durationSeconds = stored.reportDetails?.durationSeconds ?? Math.max(0, Math.floor((Date.parse(session.turns.at(-1)!.at) - Date.parse(session.turns[0].at)) / 1000) || 0);
+  if (!stored.scores || stored.overall === null) return { error: "Your transcript is saved. Feedback is unavailable; you can retry below.", sessionId: stored.id, session, durationSeconds };
   return {
     sessionId: stored.id,
-    session: parseFullSession(stored.session),
+    session,
+    durationSeconds,
+    signals: deliverySignals(first, null),
+    fillers: fillerReport(said),
+    hedges: hedgeCounts(said),
+    voice: stored.reportDetails?.voice ?? null,
+    saidNotWritten: stored.reportDetails?.saidNotWritten,
     overall: stored.overall,
     scores: stored.scores,
     strengths: stored.strengths,
