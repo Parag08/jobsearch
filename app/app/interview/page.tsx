@@ -31,7 +31,7 @@ import { caseProgress, type CaseProgress } from "@/lib/interview/case-progress";
 import { BehaviouralView, CaseRoom, FullInterview } from "./interview-views";
 import ui from "../ui.module.css";
 import styles from "./workspace.module.css";
-import { PreparationHeader } from "./preparation-header";
+import { PreparationHeader, PreparationWorkspace, MockLaunchLink } from "./preparation-header";
 import { PastSessions } from "./past-sessions";
 import { listRoleQuestions } from "@/lib/repos/role-questions";
 import { roleQuestions } from "@/lib/interview/role-questions";
@@ -114,7 +114,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const plan = settings && card ? await fullPlanFor(db, userId, card.applicationId, settings) : null;
 
   return (
-    <div className={styles.workspace}>
+    <PreparationWorkspace><div className={styles.workspace}>
       {params.full !== "1" && <PreparationHeader entries={entries} prep={prep} roles={roles} applicationId={application?.id ?? null} />}
       {params.full !== "1" && roles.length > 1 && scopedQuestions.some((q) => q.id.startsWith("company:")) && <p className={ui.sub}>Company-question notes are shared across this company’s roles. Questions and mock interviews use your selected role; prepared interview-round questions keep separate answers.</p>}
 
@@ -179,7 +179,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
           {tab === "technical" && <Technical bullets={bullets} extras={(profile?.cvExtras ?? []) as CvExtra[]} />}
         </>
       )}
-    </div>
+    </div></PreparationWorkspace>
   );
 }
 
@@ -229,9 +229,9 @@ function FullLead({
       </div>
       <div className={styles.leadActions}>
         <details><summary className={ui.textBtn}>View topics</summary><ol>{topics.map((topic) => <li key={topic.id}>{topic.text}</li>)}</ol></details>
-        <Link href={url({ ...base, full: "1" })} className={ui.btn} data-primary="" data-mock-primary="">
+        <MockLaunchLink href={url({ ...base, full: "1" })}>
           {card.runningId ? "Resume interview" : "Start mock interview"}
-        </Link>
+        </MockLaunchLink>
       </div>
     </div>
   );

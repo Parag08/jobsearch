@@ -1,20 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { createContext, useContext, useTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { PrepEntry } from "@/lib/interview/prep";
 import ui from "../ui.module.css";
 import styles from "./workspace.module.css";
 
-export function PreparationHeader({ entries, prep, roles, applicationId }: { entries: PrepEntry[]; prep: string; roles: { id: string; role: string }[]; applicationId: string | null }) {
+const PreparationRouting = createContext({ pending: false, navigate: (_url: string) => {} });
+
+export function PreparationWorkspace({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const [pending, start] = useTransition();
+  const navigate = (url: string) => {
+    if (window.dispatchEvent(new CustomEvent("interview:navigate", { detail: url, cancelable: true }))) start(() => router.push(url));
+  };
+  return <PreparationRouting.Provider value={{ pending, navigate }}>{children}</PreparationRouting.Provider>;
+}
+
+export function MockLaunchLink({ href, children }: { href: string; children: ReactNode }) {
+  const { pending } = useContext(PreparationRouting);
+  return <Link href={href} className={ui.btn} data-primary="" data-mock-primary="" aria-disabled={pending} onClick={(event) => { if (pending) event.preventDefault(); }}>{children}</Link>;
+}
+
+export function PreparationHeader({ entries, prep, roles, applicationId }: { entries: PrepEntry[]; prep: string; roles: { id: string; role: string }[]; applicationId: string | null }) {
+  const { pending, navigate } = useContext(PreparationRouting);
   const params = useSearchParams();
-  const navigate = (url: string) => { if (window.dispatchEvent(new CustomEvent("interview:navigate", { detail: url, cancelable: true }))) router.push(url); };
   const base = new URLSearchParams({ prep });
   if (applicationId) base.set("application", applicationId);
   return <div className={styles.context} data-prep-chrome="">
     <label className={styles.chooser}><span>Preparing for</span>
-      <select className={ui.input} value={prep} onChange={(e) => navigate(`/app/interview?prep=${encodeURIComponent(e.target.value)}`)}>
+      <select className={ui.input} value={prep} disabled={pending} onChange={(e) => navigate(`/app/interview?prep=${encodeURIComponent(e.target.value)}`)}>
         <option value="general">General practice</option>
         {entries.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
       </select>
