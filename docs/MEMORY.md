@@ -20,7 +20,7 @@ Review follow-up: all question-material drafts share one navigation guard outsid
 
 ## Quick mock interview token ledger
 
-Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry.
+Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry. Quick-mock review freezes elapsed time before scoring, then adopts the server's saved duration so live, resumed and history reports agree even with delayed feedback.
 
 ## 2026-11-28 - Settings search flake
 

@@ -619,6 +619,46 @@ async function beginTimedQuickMock(page: Page, followUps: string) {
   return clock;
 }
 
+test("saving an unfinished quick mock keeps elapsed time locally without rewriting the server transcript", async ({ demo: page }) => {
+  const clock = await beginTimedQuickMock(page, "1");
+  const elapsed = await clock.innerText();
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("An unfinished answer I will continue.");
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  const writes: string[] = [];
+  const observe = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && request.headers()["next-action"]) writes.push(request.url()); };
+  page.on("request", observe);
+  await page.getByRole("button", { name: "Save & leave", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Practise question" })).toBeVisible();
+  page.off("request", observe);
+  expect(writes).toEqual([]);
+  await page.getByRole("link", { name: "Practise question" }).click();
+  await page.getByRole("button", { name: "Resume interview", exact: true }).click();
+  await expect(clock).toHaveText(elapsed);
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue("An unfinished answer I will continue.");
+});
+
+test("ending a scorable quick mock freezes its duration during delayed scoring", async ({ demo: page }) => {
+  const clock = await beginTimedQuickMock(page, "1");
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I led an onboarding pilot after interviewing customers about the hand-offs. I chose a shared queue with support and tracked how quickly customers received help through the new process.");
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  const elapsed = await clock.innerText();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/app/interview**", async (route) => {
+    if (route.request().headers()["next-action"] && route.request().postData()?.includes('"voice":')) await gate;
+    await route.continue();
+  });
+  try {
+    const requested = page.waitForRequest((request) => Boolean(request.headers()["next-action"] && request.postData()?.includes('"voice":')));
+    await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+    await requested;
+    await page.clock.fastForward(20_000);
+    await expect(clock).toHaveText(elapsed);
+  } finally { release(); }
+  await expect(page.getByRole("button", { name: "Back to prepare", exact: true })).toBeVisible();
+  await expect(clock).toHaveText(elapsed);
+});
+
 test("resuming an ended unscored quick mock restores its elapsed time", async ({ demo: page }) => {
   const clock = await beginTimedQuickMock(page, "1");
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I only started this thought.");

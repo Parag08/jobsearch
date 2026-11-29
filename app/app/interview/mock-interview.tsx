@@ -458,6 +458,8 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   async function getFeedback(s = sessionRef.current) {
     const sessionId = sessionIdRef.current;
     if (!s || !sessionId) return;
+    pausedRef.current = true;
+    setPaused(true);
     stopListening();
     stopSpeaking();
     setBusy("feedback");
@@ -474,6 +476,8 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     if (r.session) {
       setSession(r.session);
       sessionRef.current = r.session;
+      clockRef.current = r.session.durationSeconds ?? clockRef.current;
+      setClock(clockRef.current);
     }
     if (r.error) return setError(r.error);
     if (answer) setDraft("");
