@@ -657,6 +657,8 @@ test("ending a scorable quick mock freezes its duration during delayed scoring",
   } finally { release(); }
   await expect(page.getByRole("button", { name: "Back to prepare", exact: true })).toBeVisible();
   await expect(clock).toHaveText(elapsed);
+  await expect(page.getByText("Interview over", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paused", { exact: true })).toHaveCount(0);
 });
 
 test("resuming an ended unscored quick mock restores its elapsed time", async ({ demo: page }) => {

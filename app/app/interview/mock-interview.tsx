@@ -754,7 +754,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
       <div className={styles.roomHead}><span className={ui.sub}>Question with follow-ups</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : "Sent answers saved"}</span></div>
       <div className={styles.roomStage} data-state={live}>
         <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
-        <div className={styles.roomStatus}><b>AI interviewer</b><span aria-live="polite">{busy === "feedback" ? "Writing feedback…" : paused ? "Paused" : STATE_LABEL[live]}</span></div>
+        <div className={styles.roomStatus}><b>AI interviewer</b><span aria-live="polite">{busy === "feedback" ? "Writing feedback…" : paused && !done ? "Paused" : STATE_LABEL[live]}</span></div>
         <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
       {!done && <div className={styles.answer}>
