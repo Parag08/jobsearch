@@ -110,6 +110,7 @@ export function FullInterview({
   const [sendFailed, setSendFailed] = useState(false);
   const [debrief, setDebrief] = useState<FullDebriefResult | null>(null);
   const [typing, setTyping] = useState(true);
+  const typingRef = useRef(true);
   const [showTranscript, setShowTranscript] = useState(false);
   const [caption, setCaption] = useState<{ who: string; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(0);
@@ -260,7 +261,7 @@ export function FullInterview({
 
   function startListening() {
     const Ctor = recognitionCtor();
-    if (!Ctor || listeningRef.current) return;
+    if (!Ctor || typingRef.current || listeningRef.current) return;
     stopSpeaking();
     const r = new Ctor();
     r.lang = lang;
@@ -314,10 +315,15 @@ export function FullInterview({
     });
   }
 
+  function chooseInputMode(type: boolean) {
+    typingRef.current = type;
+    setTyping(type);
+    if (type) stopListening();
+  }
+
   function editAnswer(value: string) {
     // Corrections replace the displayed transcription; a late recognizer result cannot append it again.
-    stopListening();
-    setTyping(true);
+    chooseInputMode(true);
     draftRef.current = value;
     setDraft(value);
   }
@@ -337,7 +343,7 @@ export function FullInterview({
       pendingLine.current = text;
       return;
     }
-    if (handsFreeRef.current && canListen && !typing && sessionRef.current?.status === "running") startListening();
+    if (handsFreeRef.current && canListen && !typingRef.current && sessionRef.current?.status === "running") startListening();
   }
 
   function enter(id: string, s: FullSession, greet: boolean) {
@@ -473,7 +479,7 @@ export function FullInterview({
     const line = pendingLine.current;
     pendingLine.current = null;
     if (line) void interviewerSays(line);
-    else if (handsFreeRef.current && canListen && !typing && sessionRef.current?.status === "running") startListening();
+    else if (handsFreeRef.current && canListen && !typingRef.current && sessionRef.current?.status === "running") startListening();
   }
 
   function keepGoing() {
@@ -571,7 +577,7 @@ export function FullInterview({
         <p>{card.source === "general" ? "General practice" : `${card.company} · ${card.role}`}</p>
         <p className={ui.sub}>Up to {Math.min(maxTopics, card.topics)} topics · adaptive follow-ups · one debrief</p>
         <label className={ui.toggle}>Interviewer style<select className={ui.input} value={tone} onChange={(e) => setTone(e.target.value as Tone)}>{TONES.map((t) => <option key={t} value={t}>{TONE_LABEL[t]}</option>)}</select></label>
-        <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => setTyping(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
+        <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => chooseInputMode(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
         <label className={ui.toggle}><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} />Interviewer speaks</label>
         {!typing && <><label className={ui.toggle}>Accent<select className={ui.input} value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></label><label className={ui.toggle}><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />Hands-free</label><p className={ui.sub}>Voice transcription uses your browser’s speech service. Inspect and edit the words before sending; turn off hands-free to send manually.</p></>}
         {error && <p role="alert">{error}</p>}
@@ -596,7 +602,7 @@ export function FullInterview({
         <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
       {!done && <div className={styles.answer}>
-        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { setTyping(false); startListening(); }}>Voice</button></div></div>
+        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { chooseInputMode(false); startListening(); }}>Voice</button></div></div>
         <textarea className={ui.answerBox} value={interim ? `${draft} ${interim}`.trim() : draft} onChange={(e) => editAnswer(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} placeholder="Answer as you would in an interview." aria-label="Your answer" disabled={busy !== null} />
         {!typing && <button type="button" className={ui.textBtn} onClick={listening ? stopListening : startListening} disabled={busy !== null}>{listening ? "Stop microphone" : "Start microphone"}</button>}
         <div className={styles.roomControls}><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { pause(); setEndOpen(true); }}>End & review</button><button className={ui.btn} data-primary="" type="button" disabled={busy !== null || !hasAnswer} onClick={() => void send()}>{busy === "turn" ? "Sending…" : sendFailed ? "Retry answer" : "Send answer"}</button></div>

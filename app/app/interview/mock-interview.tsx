@@ -99,6 +99,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   const [feedback, setFeedback] = useState<MockFeedbackResult | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
   const [typing, setTyping] = useState(true);
+  const typingRef = useRef(true);
   const [caption, setCaption] = useState<{ who: "Interviewer" | "You"; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -148,7 +149,6 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
-    try { setSavedId(sessionStorage.getItem(`interview:mock:${questionId}:${applicationId ?? "general"}`)); } catch { /* storage unavailable */ }
     if (LANGS.some((l) => l.id === navigator.language)) setLang(navigator.language);
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<Settings> | null;
@@ -178,6 +178,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   // A new question starts clean.
   useEffect(() => {
     reset();
+    try { setSavedId(sessionStorage.getItem(`interview:mock:${questionId}:${applicationId ?? "general"}`)); } catch { setSavedId(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionId, applicationId]);
 
@@ -293,17 +294,22 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     }, ms);
   }
 
+  function chooseInputMode(type: boolean) {
+    typingRef.current = type;
+    setTyping(type);
+    if (type) stopListening();
+  }
+
   function editAnswer(value: string) {
     // The visible text, including any correction, becomes the sole draft.
-    stopListening();
-    setTyping(true);
+    chooseInputMode(true);
     draftRef.current = value;
     setDraft(value);
   }
 
   function startListening() {
     const Ctor = recognitionCtor();
-    if (!Ctor || listeningRef.current) return;
+    if (!Ctor || typingRef.current || listeningRef.current) return;
     stopSpeaking();
     const r = new Ctor();
     r.lang = lang;
@@ -371,7 +377,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
       pendingLine.current = text;
       return;
     }
-    if (handsFreeRef.current && canListen && !typing && sessionRef.current?.status === "running") startListening();
+    if (handsFreeRef.current && canListen && !typingRef.current && sessionRef.current?.status === "running") startListening();
   }
 
   async function start() {
@@ -498,7 +504,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     const line = pendingLine.current;
     pendingLine.current = null;
     if (line) void interviewerSays(line);
-    else if (handsFreeRef.current && canListen && !typing && sessionRef.current?.status === "running") startListening();
+    else if (handsFreeRef.current && canListen && !typingRef.current && sessionRef.current?.status === "running") startListening();
   }
 
   function keepGoing() {
@@ -705,7 +711,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
 
   if (!session) return <Dialog title="Practise question" onClose={onClose}>
     <p>{questionText}</p>
-    <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => setTyping(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
+    <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => chooseInputMode(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
     {settingsPanel}
     {!typing && <p className={ui.sub}>Voice transcription uses your browser’s speech service. Turn off hands-free to inspect and edit words before sending.</p>}
     {error && <p role="alert">{error}</p>}
@@ -728,7 +734,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
         <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
       {!done && <div className={styles.answer}>
-        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { setTyping(false); startListening(); }}>Voice</button></div></div>
+        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { chooseInputMode(false); startListening(); }}>Voice</button></div></div>
         <textarea className={ui.answerBox} value={interim ? `${draft} ${interim}`.trim() : draft} onChange={(e) => editAnswer(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} placeholder="Answer as you would in an interview." aria-label="Your answer" disabled={busy !== null} />
         {!typing && <button type="button" className={ui.textBtn} onClick={listening ? stopListening : startListening} disabled={busy !== null}>{listening ? "Stop microphone" : "Start microphone"}</button>}
         <div className={styles.roomControls}><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { pause(); setEndOpen(true); }}>End & review</button><button type="button" className={ui.btn} data-primary="" disabled={busy !== null || !hasAnswer} onClick={() => void send()}>{busy === "turn" ? "Sending…" : sendFailed ? "Retry answer" : "Send answer"}</button></div>

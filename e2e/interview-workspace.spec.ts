@@ -399,3 +399,36 @@ test("a job-plan bank topic reopens that exact general-practice question", async
   await expect(page.getByRole("combobox", { name: "Preparing for" })).toHaveValue("general");
   await expect(page.getByRole("heading", { name: prompt, exact: true })).toBeVisible();
 });
+
+test("switching to Type during spoken playback cannot restart the microphone", async ({ demo: page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { SpeechRecognition: unknown; micStarts: number; finishSpeech?: () => void };
+    w.micStarts = 0;
+    w.SpeechRecognition = class { start() { w.micStarts += 1; } stop() {} };
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      cancel() {},
+      getVoices() { return []; },
+      speak(u: SpeechSynthesisUtterance) {
+        u.onstart?.(new Event("start") as SpeechSynthesisEvent);
+        w.finishSpeech = () => u.onend?.(new Event("end") as SpeechSynthesisEvent);
+      },
+    } });
+  });
+  await page.route("**/api/tts", (route) => route.fulfill({ status: 501, body: "" }));
+  await page.reload();
+  await preparation(page);
+  await page.getByRole("link", { name: "Start mock interview", exact: true }).click();
+  const setup = page.getByRole("dialog", { name: "Mock setup" });
+  await setup.getByRole("combobox", { name: /Your answers/ }).selectOption("voice");
+  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { finishSpeech?: unknown }).finishSpeech)).toBe("function");
+  const corrected = "I am typing my own answer while the interviewer finishes speaking.";
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(corrected);
+  await page.evaluate(async () => {
+    (window as unknown as { finishSpeech: () => void }).finishSpeech();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(page.getByRole("button", { name: "Type", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => (window as unknown as { micStarts: number }).micStarts)).toBe(0);
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue(corrected);
+});
