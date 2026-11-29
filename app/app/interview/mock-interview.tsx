@@ -543,7 +543,7 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     }
     setBusy("turn");
     busyRef.current = "turn";
-    const r = await interviewRequest(endMockAction({ sessionId: id, answer: pending }));
+    const r = await interviewRequest(endMockAction({ sessionId: id, answer: pending, turns: s.turns.length }));
     setBusy(null);
     busyRef.current = null;
     if (r.error || !r.session) { endedRef.current = false; setError(r.error ?? "Could not end the interview. Try again."); return; }

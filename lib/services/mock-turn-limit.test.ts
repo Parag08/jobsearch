@@ -27,6 +27,15 @@ beforeEach(() => {
 });
 
 describe("mockTurnAction", () => {
+  it("does not append a lost-response draft again when ending an advanced short mock", async () => {
+    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
+    const answer = "We sorted it out.";
+    await mockTurnAction({ sessionId: started.sessionId!, answer, turns: started.session!.turns.length });
+    const ended = await endMockAction({ sessionId: started.sessionId!, answer, turns: started.session!.turns.length });
+    expect(ended.session?.status).toBe("done");
+    expect(ended.session?.turns.filter((t) => t.role === "candidate").map((t) => t.text)).toEqual([answer]);
+  });
+
   it("persists an early ending and pending short answer without scoring or a provider call", async () => {
     const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
     const ended = await endMockAction({ sessionId: started.sessionId!, answer: "A short unfinished answer." });
