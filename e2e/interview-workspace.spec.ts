@@ -432,3 +432,12 @@ test("switching to Type during spoken playback cannot restart the microphone", a
   expect(await page.evaluate(() => (window as unknown as { micStarts: number }).micStarts)).toBe(0);
   await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue(corrected);
 });
+
+test("a stale application bookmark uses the role resolved by the preparation page", async ({ demo: page }) => {
+  await page.goto("/app/interview?prep=orchard-commerce&application=closed-role&q=company:orchard-commerce:role&mock=1");
+  const setup = page.getByRole("dialog", { name: "Practise question" });
+  await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
+  await expect(page.getByText("Unknown question.", { exact: true })).toHaveCount(0);
+});

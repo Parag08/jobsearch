@@ -157,7 +157,7 @@ export function BehaviouralView({
     scope.kind === "general" ? groups : scope.kind === "company" ? competencyGroups : [{ id: questions[0]?.group ?? "", label: "" }];
   const inGroup = (q: ViewQuestion, g: QuestionGroup) => (scope.kind === "company" ? competencyKey(q.competency) === g.id : q.group === g.id);
   const visible = questions.filter((q) => (!search.trim() || `${q.text} ${q.competency}`.toLowerCase().includes(search.trim().toLowerCase())) && (filter !== "notes" || hasText(byQuestion.get(q.id))) && (filter !== "new" || !bestScore.has(q.id)));
-  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview applicationId={params.get("application") ?? undefined} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => show(questionHref(selected.id))} context={lockedCompany ? company[0]?.company ?? "" : "General practice"} /></div>;
+  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview applicationId={base.application} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => show(questionHref(selected.id))} context={lockedCompany ? company[0]?.company ?? "" : "General practice"} /></div>;
 
   return (
     <div className={styles.questions} data-detail={Boolean(params.get("q"))}>
