@@ -364,9 +364,9 @@ test("an ended short question mock stays finished when reopened", async ({ demo:
   await questionLinks(page).nth(0).click();
   const start = async () => {
     await page.getByRole("link", { name: "Practise question" }).click();
-    await page.getByRole("dialog", { name: "Practise question" }).getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
   };
   await start();
+  await page.getByRole("dialog", { name: "Practise question" }).getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
   await page.getByRole("button", { name: "Start interview", exact: true }).click();
   const short = "I only started this thought.";
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(short);
