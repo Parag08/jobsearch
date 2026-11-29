@@ -523,3 +523,50 @@ test("a saved full mock report restores the live elapsed time and filler feedbac
   await fillers.click();
   await expect(breakdown).toHaveText(liveBreakdown, { useInnerText: true });
 });
+
+test("hands-free completion saves the current duration rather than the microphone-start clock", async ({ demo: page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { testMic: { onresult: (event: unknown) => void }; SpeechRecognition: unknown };
+    w.SpeechRecognition = class {
+      onresult = () => {};
+      start() { w.testMic = this; }
+      stop() {}
+      abort() {}
+    };
+  });
+  await page.reload();
+  await appLink(page, "Settings").click();
+  await page.getByRole("link", { name: "Advanced", exact: true }).click();
+  await page.getByText("Interview controls", { exact: true }).click();
+  for (const [name, value] of [["Short-answer threshold", "1"], ["Interrupt long answers after", "50"], ["Microphone quiet level", "0.05"]]) {
+    await page.getByRole("spinbutton", { name, exact: true }).fill(value);
+  }
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Interview", exact: true }).click();
+  for (const [name, value] of [["Pause after a finished answer", "0.3"], ["Pause after an unfinished answer", "0.3"], ["Follow-ups per topic", "0"], ["Follow-ups per interview", "0"]]) {
+    await page.getByRole("spinbutton", { name, exact: true }).fill(value);
+  }
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
+  await page.clock.install();
+  await preparation(page);
+  await page.getByRole("link", { name: "Start mock interview", exact: true }).click();
+  const setup = page.getByRole("dialog", { name: "Mock setup" });
+  await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  await setup.getByRole("combobox", { name: /Your answers/ }).selectOption("voice");
+  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+  for (let turn = 0; turn < 2; turn++) {
+    await expect(page.getByRole("button", { name: "Voice", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { testMic: unknown }).testMic))).toBe(true);
+    await page.clock.fastForward(21_000);
+    await page.evaluate((index) => {
+      const mic = (window as unknown as { testMic: { onresult: (event: unknown) => void } }).testMic;
+      mic.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: `In my ${index === 0 ? "first" : "second"} project, I led an onboarding pilot after interviewing customers about the hand-offs. I chose a shared queue with support and tracked how quickly customers received help through the new process.` }], { isFinal: true })] });
+    }, turn);
+    await page.clock.fastForward(500);
+    if (turn === 0) await expect(page.getByText(/^2 of 2 topics/)).toBeVisible();
+  }
+  await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
+  await expect(page.getByText(/^2 of 2 topics · 0:4[2-9]$/)).toBeVisible();
+});

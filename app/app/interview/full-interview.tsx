@@ -115,6 +115,7 @@ export function FullInterview({
   const [caption, setCaption] = useState<{ who: string; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [clock, setClock] = useState(0);
+  const clockRef = useRef(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   /** Paused: mic and voice off, clock stopped, the half-said answer kept. */
   const [paused, setPaused] = useState(false);
@@ -195,7 +196,10 @@ export function FullInterview({
         setCaption(last ? { who: "Interviewer", text: last.text } : null);
       }
       setMicLevel(mic.current ? mic.current.level() : 0);
-      if (startedAt && sessionRef.current?.status === "running" && !pausedRef.current) setClock((Date.now() - startedAt) / 1000);
+      if (startedAt && sessionRef.current?.status === "running" && !pausedRef.current) {
+        clockRef.current = (Date.now() - startedAt) / 1000;
+        setClock(clockRef.current);
+      }
     }, 100);
     return () => clearInterval(id);
   }, [session, startedAt]);
@@ -352,6 +356,8 @@ export function FullInterview({
     sessionRef.current = s;
     idRef.current = id;
     setStartedAt(Date.now());
+    clockRef.current = 0;
+    setClock(0);
     try { setDraft(sessionStorage.getItem(`interview:full:${id}`) ?? ""); } catch { /* storage unavailable */ }
     setDebrief(null);
     const last = [...s.turns].reverse().find((t) => t.role === "interviewer");
@@ -534,7 +540,7 @@ export function FullInterview({
     busyRef.current = "feedback";
     setError(null);
     const v = pending ? voiceFor(pending) : null;
-    const r = await interviewRequest(finishFullAction({ sessionId: id, answer: pending || undefined, durationSeconds: clock, voice: combineVoice(v ? [...spoken.current, v] : spoken.current) }));
+    const r = await interviewRequest(finishFullAction({ sessionId: id, answer: pending || undefined, durationSeconds: clockRef.current, voice: combineVoice(v ? [...spoken.current, v] : spoken.current) }));
     setBusy(null);
     busyRef.current = null;
     if (r.session) {
@@ -545,7 +551,7 @@ export function FullInterview({
     setDraft("");
     setDebrief(r);
     reportOpened.current = id;
-    setClock(r.durationSeconds ?? clock);
+    setClock(r.durationSeconds ?? clockRef.current);
     const query = new URLSearchParams(params.toString());
     query.set("report", id);
     router.replace(`/app/interview?${query}`, { scroll: false });
