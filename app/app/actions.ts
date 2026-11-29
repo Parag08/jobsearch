@@ -678,10 +678,16 @@ export async function endMockAction(input: { sessionId: string; answer?: string;
   const { db, userId } = await ws();
   const session = await loadMock(db, userId, input.sessionId);
   if (!session) return { error: LOST };
+  const edited = input.answer?.trim() || null;
+  const stale = input.turns !== undefined && input.turns !== session.turns.length;
+  const lastAnswer = [...session.turns].reverse().find((t) => t.role === "candidate")?.text;
+  if (stale && edited && edited !== lastAnswer) {
+    return { error: "Your previous answer was saved. This edited draft has not been saved. Keep or copy your edits, or clear the draft to end the saved interview." };
+  }
   if (session.status === "done") return { sessionId: input.sessionId, session };
   const now = new Date().toISOString();
   // A saved answer can still be in a stale browser draft after its response was lost.
-  const pending = input.turns !== undefined && input.turns !== session.turns.length ? null : input.answer?.trim() || null;
+  const pending = stale ? null : edited;
   const closed = closeMock(session, pending, now);
   await saveMockSession(db, userId, input.sessionId, closed, now);
   return { sessionId: input.sessionId, session: closed };

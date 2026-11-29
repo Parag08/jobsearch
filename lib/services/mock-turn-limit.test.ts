@@ -28,6 +28,17 @@ beforeEach(() => {
 });
 
 describe("mockTurnAction", () => {
+  it("keeps a changed draft unsaved rather than silently dropping it during stale end", async () => {
+    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
+    await mockTurnAction({ sessionId: started.sessionId!, answer: "We sorted it out.", turns: started.session!.turns.length });
+    const edited = "I corrected my answer after the connection failed.";
+    const ended = await endMockAction({ sessionId: started.sessionId!, answer: edited, turns: started.session!.turns.length });
+    expect(ended.error).toContain("edited draft");
+    const saved = await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION });
+    expect(saved.session?.status).toBe("running");
+    expect(saved.session?.turns.filter((t) => t.role === "candidate").map((t) => t.text)).toEqual(["We sorted it out."]);
+  });
+
   it("starts and retains the explicitly chosen role for a shared company question", async () => {
     const older = await upsertApplication({ db }, "u1", { company: "Acme", role: "Earlier role" }, "2026-11-01");
     await upsertApplication({ db }, "u1", { company: "Acme", role: "Latest role" }, "2026-11-02");
