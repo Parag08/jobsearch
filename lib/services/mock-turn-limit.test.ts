@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "../repos/fake-db";
 import { listTokenLedger } from "../repos/token-ledger";
+import { upsertApplication } from "./agent-sync";
 
 // The quick mock interview through its real server actions: the session stays on the server, and
 // past the per-user AI call limit no turn reaches the provider.
@@ -27,6 +28,17 @@ beforeEach(() => {
 });
 
 describe("mockTurnAction", () => {
+  it("starts and retains the explicitly chosen role for a shared company question", async () => {
+    const older = await upsertApplication({ db }, "u1", { company: "Acme", role: "Earlier role" }, "2026-11-01");
+    await upsertApplication({ db }, "u1", { company: "Acme", role: "Latest role" }, "2026-11-02");
+    const started = await startMockAction({ questionId: "company:acme:role", applicationId: older.record.id, tone: "neutral", maxFollowUps: 4 });
+    expect(started.session?.turns[0].text).toContain("Earlier role");
+    expect(started.session?.turns[0].text).not.toContain("Latest role");
+    const resumed = await resumeMockAction({ sessionId: started.sessionId!, questionId: "company:acme:role" });
+    expect(resumed.session?.applicationId).toBe(older.record.id);
+    expect((await startMockAction({ questionId: "company:acme:role", applicationId: "not-owned", tone: "neutral", maxFollowUps: 4 })).error).toBe("Unknown question.");
+  });
+
   it("does not append a lost-response draft again when ending an advanced short mock", async () => {
     const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
     const answer = "We sorted it out.";

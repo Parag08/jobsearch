@@ -148,7 +148,7 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
-    try { setSavedId(sessionStorage.getItem(`interview:mock:${questionId}`)); } catch { /* storage unavailable */ }
+    try { setSavedId(sessionStorage.getItem(`interview:mock:${questionId}:${applicationId ?? "general"}`)); } catch { /* storage unavailable */ }
     if (LANGS.some((l) => l.id === navigator.language)) setLang(navigator.language);
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<Settings> | null;
@@ -179,7 +179,7 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
   useEffect(() => {
     reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [questionId]);
+  }, [questionId, applicationId]);
 
   useEffect(() => () => { gen.current += 1; stopListening(); stopSpeaking(); clearSilence(); }, []);
 
@@ -379,12 +379,12 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     primeAudio(); // inside the click, so the voice can drive the avatar
     setBusy("start");
     const g = gen.current;
-    const r = await interviewRequest(startMockAction({ questionId, tone, maxFollowUps }));
+    const r = await interviewRequest(startMockAction({ questionId, applicationId, tone, maxFollowUps }));
     if (g !== gen.current) return;
     setBusy(null);
     if (r.error || !r.session || !r.sessionId) return setError(r.error ?? "Could not start.");
     sessionIdRef.current = r.sessionId;
-    try { sessionStorage.setItem(`interview:mock:${questionId}`, r.sessionId); } catch { /* storage unavailable */ }
+    try { sessionStorage.setItem(`interview:mock:${questionId}:${applicationId ?? "general"}`, r.sessionId); } catch { /* storage unavailable */ }
     setSavedId(r.sessionId);
     setSession(r.session);
     sessionRef.current = r.session;
@@ -466,7 +466,7 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     }
     if (r.error) return setError(r.error);
     if (answer) setDraft("");
-    try { sessionStorage.removeItem(`interview:mock:${questionId}`); } catch { /* storage unavailable */ }
+    try { sessionStorage.removeItem(`interview:mock:${questionId}:${applicationId ?? "general"}`); } catch { /* storage unavailable */ }
     setSavedId(null);
     if (v) spoken.current.push(v);
     voiceFrames.current = [];
@@ -514,7 +514,7 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     setBusy(null);
     if (r.error) { setConfirmDiscard(false); setError(r.error); return; }
     reset();
-    try { sessionStorage.removeItem(`interview:mock:${questionId}`); } catch { /* storage unavailable */ }
+    try { sessionStorage.removeItem(`interview:mock:${questionId}:${applicationId ?? "general"}`); } catch { /* storage unavailable */ }
     setSavedId(null);
     onClose();
   }
@@ -680,7 +680,7 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
   async function resumeSaved() {
     if (!savedId) return;
     setBusy("start"); setError(null);
-    const r = await interviewRequest(resumeMockAction({ sessionId: savedId, questionId }));
+    const r = await interviewRequest(resumeMockAction({ sessionId: savedId, questionId, applicationId }));
     setBusy(null);
     if (r.error || !r.session) { setSavedId(null); return setError(r.error ?? "Could not resume."); }
     sessionIdRef.current = savedId;

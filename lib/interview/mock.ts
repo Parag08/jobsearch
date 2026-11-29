@@ -64,6 +64,8 @@ export interface MockTurn {
 
 export interface MockSession {
   questionId: string;
+  /** Owned application context for a shared legacy company-question id. */
+  applicationId?: string;
   tone: Tone;
   maxFollowUps: number;
   status: "running" | "done";
@@ -419,6 +421,7 @@ const MAX_TURNS = 2 * (MAX_FOLLOW_UPS + 1) + 2;
 
 const MockSessionSchema = z.object({
   questionId: z.string().min(1),
+  applicationId: z.string().min(1).optional(),
   tone: z.enum(TONES),
   maxFollowUps: z.number().int().min(MIN_FOLLOW_UPS).max(MAX_FOLLOW_UPS),
   status: z.enum(["running", "done"]),

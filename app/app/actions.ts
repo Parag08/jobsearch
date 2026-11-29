@@ -640,15 +640,16 @@ async function writtenAnswerFor(questionId: string): Promise<string> {
 }
 
 /** Open a mock interview on one question. The question is asked from the bank - no model call. */
-export async function startMockAction(input: { questionId: string; tone: Tone; maxFollowUps: number }): Promise<MockTurnResult> {
+export async function startMockAction(input: { questionId: string; applicationId?: string; tone: Tone; maxFollowUps: number }): Promise<MockTurnResult> {
   const { db, userId } = await ws();
-  const found = await findQuestion(db, userId, input.questionId);
+  const found = await findQuestion(db, userId, input.questionId, input.applicationId);
   if (!found) return { error: "Unknown question." };
   const { question } = found;
   const now = new Date().toISOString();
   let session: MockSession;
   try {
     session = startMock(question, { tone: input.tone, maxFollowUps: input.maxFollowUps }, now);
+    if (input.applicationId) session.applicationId = input.applicationId;
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not start." };
   }
@@ -664,10 +665,10 @@ export async function discardMockAction(input: { sessionId: string }): Promise<v
 const LOST = "That interview could not be found. Start it again.";
 
 /** Resume the owned, server-side copy; never accept a session supplied by the browser. */
-export async function resumeMockAction(input: { sessionId: string; questionId: string }): Promise<MockTurnResult> {
+export async function resumeMockAction(input: { sessionId: string; questionId: string; applicationId?: string }): Promise<MockTurnResult> {
   const { db, userId } = await ws();
   const session = await loadMock(db, userId, input.sessionId);
-  if (!session || session.questionId !== input.questionId) return { error: LOST };
+  if (!session || session.questionId !== input.questionId || (input.applicationId !== undefined && session.applicationId !== input.applicationId)) return { error: LOST };
   return { sessionId: input.sessionId, session };
 }
 
@@ -712,7 +713,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   // A lost response may be retried. Return the saved turn, rather than applying it twice.
   if (input.turns !== undefined && input.turns !== s.turns.length) return { sessionId, session: s };
   if (s.status === "done") return { error: "This interview has finished." };
-  const found = await findQuestion(db, userId, s.questionId);
+  const found = await findQuestion(db, userId, s.questionId, s.applicationId);
   if (!found) return { error: "Unknown question." };
   const { question, context } = found;
   const answer = input.answer.trim();
@@ -803,7 +804,7 @@ export async function mockFeedbackAction(input: {
   const stored = await loadMock(db, userId, input.sessionId);
   if (!stored) return { error: LOST };
   let s: MockSession = stored;
-  const found = await findQuestion(db, userId, s.questionId);
+  const found = await findQuestion(db, userId, s.questionId, s.applicationId);
   if (!found) return { error: "Unknown question." };
   const { question, context } = found;
   if (s.status === "running") {
