@@ -671,6 +671,18 @@ export async function resumeMockAction(input: { sessionId: string; questionId: s
   return { sessionId: input.sessionId, session };
 }
 
+/** Ending a short mock is still a persisted transition, even when there is nothing to score. */
+export async function endMockAction(input: { sessionId: string; answer?: string }): Promise<MockTurnResult> {
+  const { db, userId } = await ws();
+  const session = await loadMock(db, userId, input.sessionId);
+  if (!session) return { error: LOST };
+  if (session.status === "done") return { sessionId: input.sessionId, session };
+  const now = new Date().toISOString();
+  const closed = closeMock(session, input.answer?.trim() || null, now);
+  await saveMockSession(db, userId, input.sessionId, closed, now);
+  return { sessionId: input.sessionId, session: closed };
+}
+
 /** The stored session, or null when it is gone or unreadable. */
 async function loadMock(db: Parameters<typeof getMockSession>[0], userId: string, sessionId: unknown): Promise<MockSession | null> {
   if (typeof sessionId !== "string" || !sessionId) return null;

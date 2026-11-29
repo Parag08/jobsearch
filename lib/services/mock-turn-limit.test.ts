@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("redirect"
 let db = new FakeDb();
 vi.mock("@/lib/db", () => ({ getWorkspace: async () => ({ db, userId: "u1", mode: "live", email: null, files: null, cannedAi: false }) }));
 
-const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction } = await import("../../app/app/actions");
+const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction, endMockAction } = await import("../../app/app/actions");
 const QUESTION = "custom:q1";
 
 beforeEach(() => {
@@ -27,6 +27,17 @@ beforeEach(() => {
 });
 
 describe("mockTurnAction", () => {
+  it("persists an early ending and pending short answer without scoring or a provider call", async () => {
+    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
+    const ended = await endMockAction({ sessionId: started.sessionId!, answer: "A short unfinished answer." });
+    expect(ended.session?.status).toBe("done");
+    expect(ended.session?.turns.filter((t) => t.role === "candidate").map((t) => t.text)).toEqual(["A short unfinished answer."]);
+    expect((await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION })).session).toEqual(ended.session);
+    expect((await endMockAction({ sessionId: started.sessionId!, answer: "A short unfinished answer." })).session).toEqual(ended.session);
+    expect(await mockTurnAction({ sessionId: started.sessionId!, answer: "More." })).toMatchObject({ error: "This interview has finished." });
+    expect(stream).not.toHaveBeenCalled();
+  });
+
   it("resumes only the owned session for the selected stable question id", async () => {
     const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
     expect(await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION })).toMatchObject({ session: started.session });

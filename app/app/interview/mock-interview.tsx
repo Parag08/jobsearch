@@ -2,8 +2,8 @@
 
 import { endOfTurnMs, type TurnSettings } from "@/lib/interview/turn-taking";
 import { useEffect, useRef, useState } from "react";
-import { discardMockAction, mockFeedbackAction, mockTurnAction, startMockAction, type MockFeedbackResult } from "../actions";
-import { MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, TONES, canScore, closeMock, type MockSession, type ProbeKind, type Tone, type Verdict } from "@/lib/interview/mock";
+import { discardMockAction, endMockAction, mockFeedbackAction, mockTurnAction, startMockAction, type MockFeedbackResult } from "../actions";
+import { MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, TONES, canScore, type MockSession, type ProbeKind, type Tone, type Verdict } from "@/lib/interview/mock";
 import { agentState, captionWindow, rmsLevel, type AgentState } from "@/lib/interview/agent";
 import { combineVoice, deliveryNotes, FILLERS_PER_100_LIMIT, pitchHz, summarizeVoice, type VoiceFrame, type VoiceSummary } from "@/lib/interview/voice";
 import { ScoreCard } from "./score-card";
@@ -515,9 +515,11 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
    * Leave the call. Always works: the voice and mic stop at once and the call closes. With
    * enough said you get feedback; with too little, the page says so instead of erroring.
    */
-  function end() {
+  async function end() {
     const s = sessionRef.current;
-    if (!s || busyRef.current === "feedback") return;
+    const id = sessionIdRef.current;
+    if (!s || !id || busyRef.current !== null) return;
+    const pending = `${draftRef.current} ${interimRef.current}`.trim();
     endedRef.current = true;
     pausedRef.current = false;
     setPaused(false);
@@ -525,18 +527,24 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     stopListening();
     stopSpeaking();
     clearSilence();
-    const pending = `${draftRef.current} ${interimRef.current}`.trim();
     if (canScore(s, pending)) {
       setBusy(null);
       busyRef.current = null;
       void getFeedback(s);
       return;
     }
-    const closed = s.status === "running" ? closeMock(s, pending || null, new Date().toISOString()) : s;
+    setBusy("turn");
+    busyRef.current = "turn";
+    const r = await interviewRequest(endMockAction({ sessionId: id, answer: pending }));
+    setBusy(null);
+    busyRef.current = null;
+    if (r.error || !r.session) { endedRef.current = false; setError(r.error ?? "Could not end the interview. Try again."); return; }
+    const closed = r.session;
     setSession(closed);
     sessionRef.current = closed;
     setDraft("");
     setInterim("");
+    try { sessionStorage.removeItem(`interview:draft:${id}`); } catch { /* transcript is saved server-side */ }
     setBusy(null);
     busyRef.current = null;
     setEndedEarly(true);
@@ -669,7 +677,10 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     if (r.error || !r.session) { setSavedId(null); return setError(r.error ?? "Could not resume."); }
     sessionIdRef.current = savedId;
     setSession(r.session); sessionRef.current = r.session; setStartedAt(Date.now());
-    try { setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? ""); } catch { /* storage unavailable */ }
+    setEndedEarly(r.session.status === "done" && !canScore(r.session));
+    if (r.session.status === "running") {
+      try { setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? ""); } catch { /* storage unavailable */ }
+    }
   }
   function saveAndLeave() {
     try {
