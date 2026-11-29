@@ -846,7 +846,7 @@ export async function mockFeedbackAction(input: {
 
   // Length, pace and "I" vs "we" are judged on the main answer - follow-ups are short by design.
   const first = s.turns.find((t) => t.role === "candidate")?.text ?? "";
-  const signals = deliverySignals(first, s.durationSeconds);
+  const signals = deliverySignals(first, null);
   // Numbers said aloud are checked against the written answer and the model answer together.
   const { saidNotWritten } = numberDrift(said, [await writtenAnswerFor(question.id), found.modelAnswer ?? ""].join(" "));
   const fillers = fillerReport(said);
