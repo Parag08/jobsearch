@@ -432,3 +432,69 @@ test("switching to Type during spoken playback cannot restart the microphone", a
   expect(await page.evaluate(() => (window as unknown as { micStarts: number }).micStarts)).toBe(0);
   await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue(corrected);
 });
+
+test("past sessions shows a date and a single score denominator for both mock types", async ({ demo: page }) => {
+  await appLink(page, "Interview").click();
+  await page.getByRole("combobox", { name: "Preparing for" }).selectOption({ label: "Kestrel AI" });
+  const answer = "I led an onboarding pilot after interviewing customers about the hand-offs. I worked with support to test a shared queue and tracked how quickly customers received help.";
+
+  await fullRoom(page);
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(answer);
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to prepare" }).click();
+
+  await questionLinks(page).filter({ hasText: "Your background" }).click();
+  await page.getByRole("link", { name: "Practise question" }).click();
+  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
+  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(answer);
+  await page.getByRole("button", { name: "Send answer", exact: true }).click();
+  await page.getByRole("button", { name: "Back to prepare" }).click();
+
+  await page.getByRole("link", { name: "Past sessions", exact: true }).click();
+  const history = page.getByRole("region", { name: "Past sessions" });
+  for (const kind of ["Full mock", "Single question"]) {
+    const row = history.getByRole("article").filter({ hasText: kind });
+    await expect(row).toHaveCount(1);
+    await expect.soft(row.getByText(/\b\d{4}-\d{2}-\d{2}\b/), `${kind} shows its session date`).toBeVisible();
+    const score = row.getByText(/^\d+(?:\.\d+)?\s*\/\s*5\b/).filter({ visible: true });
+    await expect.soft(score, `${kind} shows one score out of five`).toHaveText(/^\d+(?:\.\d+)?\s*\/\s*5(?: · Review)?$/);
+  }
+});
+
+test("a saved full mock report restores the live elapsed time and filler feedback", async ({ demo: page }) => {
+  await page.clock.install();
+  await preparation(page);
+  await fullRoom(page);
+  await page.clock.fastForward(21_000);
+
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(
+    "Um, I led an onboarding pilot after interviewing customers about the hand-offs. Uh, I chose a shared queue and tracked how quickly customers received help.",
+  );
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
+
+  const progress = page.getByText(/^\d+ of \d+ topics · \d+:\d{2}$/);
+  const liveProgress = await progress.innerText();
+  expect(liveProgress).not.toMatch(/ · 0:00$/);
+  const fillers = page.getByText(/^Fillers and delivery/);
+  await expect(fillers).toBeVisible();
+  const liveSummary = await fillers.innerText();
+  await fillers.click();
+  const breakdown = page.getByRole("listitem").filter({ hasText: /\d+ in \d+ words.*“um”/ });
+  await expect(breakdown).toBeVisible();
+  const liveBreakdown = await breakdown.innerText();
+
+  await page.getByRole("button", { name: "Back to prepare" }).click();
+  await page.getByRole("link", { name: "Past sessions", exact: true }).click();
+  await page.getByRole("link", { name: "Review session", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
+  await expect.soft(progress, "reopened report preserves elapsed time").toHaveText(liveProgress);
+  await expect(fillers, "reopened report preserves Fillers and delivery").toHaveText(liveSummary);
+  await fillers.click();
+  await expect(breakdown).toHaveText(liveBreakdown);
+});
