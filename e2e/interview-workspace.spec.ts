@@ -274,3 +274,128 @@ test("past sessions opens the selected report rather than the newest one", async
   await expect(transcript.getByText(answers[0], { exact: true })).toBeVisible();
   await expect(transcript.getByText(answers[1], { exact: true })).toHaveCount(0);
 });
+
+test("hidden answer materials keep visible navigation guards and save both drafts", async ({ demo: page }) => {
+  await preparation(page);
+  await page.getByRole("combobox", { name: "Preparing for" }).selectOption("kestrel-ai");
+  const links = questionLinks(page);
+  await links.nth(0).click();
+  await page.getByRole("button", { name: "Model answer", exact: true }).click();
+  await page.getByRole("button", { name: "Edit model answer", exact: true }).click();
+  const model = "My revised model answer uses a different real example and no invented numbers.";
+  await page.getByRole("textbox", { name: "Model answer", exact: true }).fill(model);
+  await links.nth(1).click();
+  const guard = page.getByRole("dialog", { name: "Save your changes?" });
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", { name: "Keep editing" }).click();
+  await page.getByRole("button", { name: "Your answer", exact: true }).click();
+  const notes = "My personal answer stays separate from the reference example.";
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(notes);
+  await page.getByRole("button", { name: "Role-play", exact: true }).click();
+  await links.nth(1).click();
+  await expect(guard).toBeVisible();
+  await page.route("**/app/interview**", async (route) => {
+    if (route.request().method() === "POST") await route.abort("failed");
+    else await route.continue();
+  });
+  await guard.getByRole("button", { name: "Save & continue" }).click();
+  await expect(guard.getByRole("alert")).toContainText("Could not save all changes");
+  await page.unroute("**/app/interview**");
+  await guard.getByRole("button", { name: "Save & continue" }).click();
+  await expect(guard).toHaveCount(0);
+  await links.nth(0).click();
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue(notes);
+  await page.getByRole("button", { name: "Model answer", exact: true }).click();
+  await expect(page.getByRole("blockquote", { name: "Model answer" })).toContainText(model);
+});
+
+test("discarding mobile notes also resets a question that stays mounted", async ({ demo: page }) => {
+  await preparation(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await questionLinks(page).nth(0).click();
+  const answer = page.getByRole("textbox", { name: "Your answer", exact: true });
+  const saved = await answer.inputValue();
+  await answer.fill("These discarded notes must not reappear as saved.");
+  await page.getByRole("link", { name: /Back to questions/ }).click();
+  await page.getByRole("dialog", { name: "Save your changes?" }).getByRole("button", { name: "Discard edits" }).click();
+  await questionLinks(page).nth(0).click();
+  await expect(answer).toHaveValue(saved);
+  await expect(page.getByRole("button", { name: "Save answer", exact: true })).toBeDisabled();
+});
+
+for (const full of [false, true]) {
+  test(`typed corrections replace interim speech in ${full ? "full" : "single-question"} rooms`, async ({ demo: page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = class {
+        onresult: ((event: unknown) => void) | null = null;
+        constructor() {
+          window.addEventListener("test-speech", (e) => this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: (e as CustomEvent<string>).detail }, isFinal: false }] }));
+        }
+        start() {}
+        stop() {}
+        abort() {}
+      };
+    });
+    await page.reload();
+    await preparation(page);
+    if (full) await fullRoom(page);
+    else {
+      await questionLinks(page).nth(0).click();
+      await page.getByRole("link", { name: "Practise question" }).click();
+      const setup = page.getByRole("dialog", { name: "Practise question" });
+      await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+      await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Voice", exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-speech", { detail: "the incorrect original words" })));
+    const answer = page.getByRole("textbox", { name: "Your answer", exact: true });
+    await expect(answer).toHaveValue("the incorrect original words");
+    const corrected = "I corrected the transcription before sending my answer.";
+    await answer.fill(corrected);
+    await expect(answer).toHaveValue(corrected);
+    await page.getByRole("button", { name: "Send answer", exact: true }).click();
+    await page.getByRole("button", { name: "Show transcript", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Transcript" }).getByText(corrected, { exact: true })).toBeVisible();
+  });
+}
+
+test("an ended short question mock stays finished when reopened", async ({ demo: page }) => {
+  await preparation(page);
+  await questionLinks(page).nth(0).click();
+  const start = async () => {
+    await page.getByRole("link", { name: "Practise question" }).click();
+    await page.getByRole("dialog", { name: "Practise question" }).getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  };
+  await start();
+  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  const short = "I only started this thought.";
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(short);
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  const notice = page.getByText(/There wasn't enough said to give feedback/);
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Back to prepare", exact: true }).click();
+  await start();
+  await page.getByRole("button", { name: "Resume interview", exact: true }).click();
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send answer", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show transcript", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Transcript" }).getByText(short, { exact: true })).toBeVisible();
+});
+
+test("a job-plan bank topic reopens that exact general-practice question", async ({ demo: page }) => {
+  await preparation(page);
+  await page.getByRole("combobox", { name: "Preparing for" }).selectOption({ label: "Orchard Commerce" });
+  await fullRoom(page);
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I mapped the customer hand-offs with the team and interviewed the people managing each queue. We piloted a shared process and checked the outstanding cases every week before deciding whether to expand it.");
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  await page.locator("summary").filter({ hasText: "The path the interview took" }).click();
+  const bankTopic = page.locator('details a[href*="prep=general"]').first();
+  const prompt = (await bankTopic.innerText()).trim();
+  const href = await bankTopic.getAttribute("href");
+  await bankTopic.click();
+  await expect(page).toHaveURL(new RegExp(href!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  await expect(page.getByRole("combobox", { name: "Preparing for" })).toHaveValue("general");
+  await expect(page.getByRole("heading", { name: prompt, exact: true })).toBeVisible();
+});

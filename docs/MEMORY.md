@@ -8,7 +8,9 @@ Interview now leads with a company/role chooser, searchable question list and Yo
 
 Full and single-question mocks use setup dialogs and focused rooms. The existing AgentAvatar renderer and interview domain remain unchanged; reduced motion uses its static fallback. Unsent room drafts are retained in sessionStorage, while submitted turns and plans stay server-side. Single-question resumes check ownership and stable question ids, and turn-count retries do not append the same answer again. Interviewer ratings survive closing and reopening the transcript. No schema or provider changes.
 
-When several applications share a company, selection is explicit; only the selected application's stable role-question ids are shown, avoiding shared legacy company-question notes. Full mocks can still use that role's job-ad plan. The prepared-round/job-ad distinction stays visible. QA Engineer bot review follows the PR before Parag reviews and merges.
+When several applications share a company, selection is explicit; the selected application's stable role-question ids are shown. An explicit saved-report company-question deep link also opens its exact topic, disclosing that legacy company notes are shared. Bank topics from a job plan route to General practice rather than silently selecting another company question. Full mocks can still use the chosen role's job-ad plan. The prepared-round/job-ad distinction stays visible. QA Engineer bot review follows the PR before Parag reviews and merges.
+
+Review follow-up: all question-material drafts share one navigation guard outside hidden panels; save continues only after every dirty material succeeds, and discard restores saved freeform/STAR state. Typing a speech correction stops recognition and replaces the combined transcript in both rooms. Ending an unscored short mock persists its owned closed session and pending text, so resume stays finished. QA's workspace tests are pulled in alongside regressions for these cases; no live provider or schema changes.
 
 ## Quick mock interview token ledger
 
