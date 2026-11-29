@@ -8,7 +8,6 @@ import { agentState, captionWindow, rmsLevel, type AgentState } from "@/lib/inte
 import { combineVoice, deliveryNotes, FILLERS_PER_100_LIMIT, pitchHz, summarizeVoice, type VoiceFrame, type VoiceSummary } from "@/lib/interview/voice";
 import { ScoreCard } from "./score-card";
 import { reportFileName, reportMarkdown, transcriptMarkdown } from "@/lib/interview/report";
-import { AgentAvatar } from "./agent-avatar";
 import {
   LANGS,
   onSpeakingChange,
@@ -22,6 +21,11 @@ import {
   type SpeechRecognitionLike,
 } from "./speech";
 import ui from "../ui.module.css";
+import styles from "./workspace.module.css";
+import { Dialog } from "./dialog";
+import { interviewRequest } from "./request";
+import { InterviewAvatar } from "./interview-avatar";
+import { resumeMockAction } from "../actions";
 
 /**
  * A behavioural mock interview that feels like a call: an AI interviewer (a Three.js agent)
@@ -71,28 +75,12 @@ interface Settings {
   lang: string;
 }
 
-/** Small line icons for the meeting controls, in currentColor. */
-const ICON: Record<string, React.ReactNode> = {
-  mic: <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v2" />,
-  micOff: <path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M19 12a7 7 0 0 1-1.2 3.9M5 12a7 7 0 0 0 11.3 5.5M12 19v2M4 4l16 16" />,
-  keyboard: <path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10" />,
-  captions: <path d="M3 6h18v12H3zM10 10.5a2 2 0 1 0 0 3M16 10.5a2 2 0 1 0 0 3" />,
-  transcript: <path d="M5 6h14M5 10h14M5 14h9M5 18h6" />,
-  send: <path d="M4 12h14M13 6l6 6-6 6" />,
-  settings: <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm7.4 3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z" />,
-};
-
-function Icon({ name }: { name: keyof typeof ICON }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {ICON[name]}
-    </svg>
-  );
-}
-
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-export function MockInterview({ questionId, questionText, turn }: { questionId: string; questionText: string; turn: TurnSettings | null }) {
+export function MockInterview({ questionId, questionText, turn, context = "General practice", onClose = () => {} }: { questionId: string; questionText: string; turn: TurnSettings | null; context?: string; onClose?: () => void }) {
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [endOpen, setEndOpen] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [tone, setTone] = useState<Tone>("neutral");
   const [maxFollowUps, setMaxFollowUps] = useState(3);
   const [voice, setVoice] = useState(true);
@@ -107,10 +95,10 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
   const [speaking, setSpeakingState] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sendFailed, setSendFailed] = useState(false);
   const [feedback, setFeedback] = useState<MockFeedbackResult | null>(null);
-  const [showCaptions, setShowCaptions] = useState(true);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(true);
   const [caption, setCaption] = useState<{ who: "Interviewer" | "You"; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -160,6 +148,7 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
+    try { setSavedId(sessionStorage.getItem(`interview:mock:${questionId}`)); } catch { /* storage unavailable */ }
     if (LANGS.some((l) => l.id === navigator.language)) setLang(navigator.language);
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<Settings> | null;
@@ -192,7 +181,7 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionId]);
 
-  useEffect(() => () => reset(), []);
+  useEffect(() => () => { gen.current += 1; stopListening(); stopSpeaking(); clearSilence(); }, []);
 
   // Captions, the mic meter and the clock refresh ~10 times a second while in the room.
   useEffect(() => {
@@ -244,8 +233,6 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     pausedRef.current = false;
     setPaused(false);
     pendingLine.current = null;
-    // Discarded before scoring: drop the server's copy too.
-    if (sessionIdRef.current) void discardMockAction({ sessionId: sessionIdRef.current });
     sessionIdRef.current = null;
     setSession(null);
     setDraft("");
@@ -384,11 +371,13 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     primeAudio(); // inside the click, so the voice can drive the avatar
     setBusy("start");
     const g = gen.current;
-    const r = await startMockAction({ questionId, tone, maxFollowUps });
+    const r = await interviewRequest(startMockAction({ questionId, tone, maxFollowUps }));
     if (g !== gen.current) return;
     setBusy(null);
     if (r.error || !r.session || !r.sessionId) return setError(r.error ?? "Could not start.");
     sessionIdRef.current = r.sessionId;
+    try { sessionStorage.setItem(`interview:mock:${questionId}`, r.sessionId); } catch { /* storage unavailable */ }
+    setSavedId(r.sessionId);
     setSession(r.session);
     sessionRef.current = r.session;
     setStartedAt(Date.now());
@@ -407,10 +396,11 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     stopListening();
     const v = voiceFor(answer);
     setBusy("turn");
+    setSendFailed(false);
     setDraft("");
     setError(null);
     const g = gen.current;
-    const r = await mockTurnAction({ sessionId, answer });
+    const r = await interviewRequest(mockTurnAction({ sessionId, answer, turns: s.turns.length }));
     if (endedRef.current || g !== gen.current) return; // you left the call while it was thinking
     const restore = () => {
       draftRef.current = answer;
@@ -429,6 +419,7 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     setBusy(null);
     busyRef.current = null;
     if (r.error || !r.session) {
+      setSendFailed(true);
       restore();
       return setError(r.error ?? "The interviewer lost the thread.");
     }
@@ -457,7 +448,7 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     const v = answer ? voiceFor(answer) : null;
     const voiceSummary = combineVoice(v ? [...spoken.current, v] : spoken.current);
     const g = gen.current;
-    const r = await mockFeedbackAction({ sessionId, answer: answer || undefined, voice: voiceSummary });
+    const r = await interviewRequest(mockFeedbackAction({ sessionId, answer: answer || undefined, voice: voiceSummary }));
     if (g !== gen.current) return;
     setBusy(null);
     busyRef.current = null;
@@ -465,8 +456,10 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
       setSession(r.session);
       sessionRef.current = r.session;
     }
-    if (answer) setDraft("");
     if (r.error) return setError(r.error);
+    if (answer) setDraft("");
+    try { sessionStorage.removeItem(`interview:mock:${questionId}`); } catch { /* storage unavailable */ }
+    setSavedId(null);
     if (v) spoken.current.push(v);
     voiceFrames.current = [];
     setFeedback(r);
@@ -500,23 +493,22 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     else if (handsFreeRef.current && canListen && !typing && sessionRef.current?.status === "running") startListening();
   }
 
-  /** First press of Discard: hold the call still (paused) and ask. */
-  function askDiscard() {
-    pause();
-    setConfirmDiscard(true);
-  }
-
   function keepGoing() {
     setConfirmDiscard(false);
     unpause();
   }
 
-  /**
-   * Throw the interview away: no feedback, no score, nothing saved. The conversation only
-   * lives in this page until feedback is asked for, so resetting is the whole job.
-   */
-  function discard() {
+  /** Delete the owned server-side session before reporting that it was discarded. */
+  async function discard() {
+    setBusy("turn");
+    const id = sessionIdRef.current;
+    const r = id ? await interviewRequest<{ error?: string }>(discardMockAction({ sessionId: id }).then(() => ({}))) : {};
+    setBusy(null);
+    if (r.error) { setConfirmDiscard(false); setError(r.error); return; }
     reset();
+    try { sessionStorage.removeItem(`interview:mock:${questionId}`); } catch { /* storage unavailable */ }
+    setSavedId(null);
+    onClose();
   }
 
   /**
@@ -669,199 +661,63 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
     );
   }
 
-  // ---- the lobby ---------------------------------------------------------------------
-  if (!session) {
-    return (
-      <div className={ui.meeting}>
-        <div className={ui.stage} data-size="lobby">
-          <AgentAvatar getState={() => "idle"} getLevel={() => 0} label="AI interviewer, waiting" lift={0.55} />
-          <div className={ui.stageTop}>
-            <span className={ui.agentName}>AI interviewer</span>
-            <span className={ui.status} data-state="idle">
-              {TONE_LABEL[tone].split(" ")[0]} · {maxFollowUps === 0 ? "no follow-ups" : `up to ${maxFollowUps} follow-ups`}
-            </span>
-            <button
-              className={ui.iconBtn}
-              type="button"
-              onClick={() => setSettingsOpen((o) => !o)}
-              aria-expanded={settingsOpen}
-              aria-controls="mock-settings"
-              title="Interview settings"
-              aria-label="Interview settings"
-            >
-              <Icon name="settings" />
-            </button>
-          </div>
-          <div className={ui.join}>
-            <button className={ui.btn} data-primary="" type="button" onClick={start} disabled={busy === "start"}>
-              {busy === "start" ? "Joining…" : "Join interview"}
-            </button>
-            <p>{handsFree && canListen ? "Answer out loud. Pause when you're done and I'll follow up." : "Answer out loud or type, then send. I'll follow up."}</p>
-          </div>
-        </div>
-        {settingsOpen && settingsPanel}
-        {error && <p className={ui.warn}>{error}</p>}
-      </div>
-    );
+  async function resumeSaved() {
+    if (!savedId) return;
+    setBusy("start"); setError(null);
+    const r = await interviewRequest(resumeMockAction({ sessionId: savedId, questionId }));
+    setBusy(null);
+    if (r.error || !r.session) { setSavedId(null); return setError(r.error ?? "Could not resume."); }
+    sessionIdRef.current = savedId;
+    setSession(r.session); sessionRef.current = r.session; setStartedAt(Date.now());
+    try { setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? ""); } catch { /* storage unavailable */ }
   }
+  function saveAndLeave() {
+    try {
+      if (sessionIdRef.current) sessionStorage.setItem(`interview:draft:${sessionIdRef.current}`, `${draftRef.current} ${interimRef.current}`.trim());
+    } catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
+    stopListening(); stopSpeaking(); onClose();
+  }
+
+  useEffect(() => {
+    const id = sessionIdRef.current;
+    if (!id || session?.status !== "running") return;
+    try { sessionStorage.setItem(`interview:draft:${id}`, `${draft} ${interim}`.trim()); } catch { /* Save & leave reports unavailable storage. */ }
+  }, [session, draft, interim]);
+
+  if (!session) return <Dialog title="Practise question" onClose={onClose}>
+    <p>{questionText}</p>
+    <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => setTyping(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
+    {settingsPanel}
+    {!typing && <p className={ui.sub}>Voice transcription uses your browser’s speech service. Turn off hands-free to inspect and edit words before sending.</p>}
+    {error && <p role="alert">{error}</p>}
+    <footer><button type="button" className={ui.btn} onClick={onClose}>Cancel</button><button type="button" className={ui.btn} data-primary="" disabled={busy !== null} onClick={() => void (savedId ? resumeSaved() : start())}>{busy ? "Joining…" : savedId ? "Resume interview" : "Start interview"}</button></footer>
+  </Dialog>;
 
   // ---- the room ----------------------------------------------------------------------
   const done = session.status === "done";
   const live = agentState({ ended: done && busy !== "feedback", busy: busy !== null, speaking, listening });
   const followUps = session.turns.filter((t) => t.probe).length;
-  const bars = [0.15, 0.35, 0.6, 0.85];
   const hasAnswer = Boolean(`${draft}${interim}`.trim());
-  const showDone = !done && (typing || !handsFree || !canListen || !turn) && hasAnswer;
 
   return (
-    <div className={ui.meeting}>
-      <div className={ui.stage} data-state={live}>
-        <AgentAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
-
-        <div className={ui.stageTop}>
-          <span className={ui.agentName}>AI interviewer</span>
-          <span className={ui.status} data-state={live} aria-live="polite">
-            {busy === "feedback" ? "Writing your feedback…" : paused ? "Paused" : STATE_LABEL[live]}
-          </span>
-          <span className={ui.stageClock}>
-            {fmt(clock)}
-            {session.maxFollowUps > 0 && ` · ${Math.min(followUps, session.maxFollowUps)}/${session.maxFollowUps}`}
-          </span>
-        </div>
-
-        {showCaptions && caption && caption.text && (
-          <p className={ui.caption} aria-live="off">
-            <b>{caption.who}</b> {caption.text}
-          </p>
-        )}
-
-        {!done && confirmDiscard && (
-          <div className={ui.callBar} role="group" aria-label="Discard this interview?">
-            <span className={ui.callBarNote}>Discard this interview? You won&apos;t get feedback and nothing is saved.</span>
-            <span className={ui.callBarGap} />
-            <button className={ui.iconBtn} type="button" onClick={keepGoing} autoFocus>
-              Keep going
-            </button>
-            <button className={ui.btn} data-danger="" type="button" onClick={discard}>
-              Discard
-            </button>
-          </div>
-        )}
-
-        {!done && !confirmDiscard && (
-          <div className={ui.callBar}>
-            {paused && <span className={ui.callBarNote}>Paused - take your time. Your answer so far is kept.</span>}
-            {!paused && canListen && (
-              <button
-                className={ui.iconBtn}
-                type="button"
-                data-on={listening ? "" : undefined}
-                onClick={listening ? stopListening : startListening}
-                aria-pressed={listening}
-                disabled={busy !== null}
-                title={listening ? "Mute" : "Unmute"}
-                aria-label={listening ? "Mute microphone" : "Unmute microphone"}
-              >
-                <Icon name={listening ? "mic" : "micOff"} />
-                <span className={ui.micBars} aria-hidden="true">
-                  {bars.map((b) => (
-                    <i key={b} data-on={listening && micLevel > b ? "" : undefined} />
-                  ))}
-                </span>
-              </button>
-            )}
-            <button
-              className={ui.iconBtn}
-              type="button"
-              aria-pressed={typing}
-              data-on={typing ? "" : undefined}
-              onClick={() => setTyping((t) => !t)}
-              title={typing ? "Hide keyboard" : "Type instead"}
-              aria-label={typing ? "Hide keyboard" : "Type instead"}
-            >
-              <Icon name="keyboard" />
-            </button>
-            <button
-              className={ui.iconBtn}
-              type="button"
-              aria-pressed={showCaptions}
-              data-on={showCaptions ? "" : undefined}
-              onClick={() => setShowCaptions((c) => !c)}
-              title={showCaptions ? "Hide captions" : "Show captions"}
-              aria-label={showCaptions ? "Hide captions" : "Show captions"}
-            >
-              <Icon name="captions" />
-            </button>
-            <button
-              className={ui.iconBtn}
-              type="button"
-              aria-pressed={showTranscript}
-              data-on={showTranscript ? "" : undefined}
-              onClick={() => setShowTranscript((t) => !t)}
-              title="Transcript"
-              aria-label="Show transcript"
-            >
-              <Icon name="transcript" />
-            </button>
-            {!paused && showDone && (
-              <button className={ui.btn} data-primary="" type="button" onClick={() => void send()} disabled={busy !== null}>
-                {busy === "turn" ? "Waiting…" : "Done answering"}
-              </button>
-            )}
-            <span className={ui.callBarGap} />
-            <button
-              className={ui.iconBtn}
-              type="button"
-              data-on={paused ? "" : undefined}
-              aria-pressed={paused}
-              onClick={paused ? unpause : pause}
-              disabled={busy === "feedback"}
-              title={paused ? "Carry on with the interview" : "Pause the interview"}
-            >
-              {paused ? "Resume" : "Pause"}
-            </button>
-            <button
-              className={ui.iconBtn}
-              type="button"
-              onClick={askDiscard}
-              disabled={busy === "feedback"}
-              title="Discard this interview without feedback"
-            >
-              Discard
-            </button>
-            <button
-              className={ui.btn}
-              type="button"
-              onClick={end}
-              disabled={busy === "feedback"}
-              title="End the interview and get feedback"
-            >
-              End
-            </button>
-          </div>
-        )}
+    <div className={styles.room}>
+      <div className={styles.roomHead}><div><b>{context}</b><p>Single-question mock · {fmt(clock)}</p></div><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { if (done) onClose(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to prepare" : "Leave"}</button></div>
+      <div className={styles.roomHead}><span className={ui.sub}>Question with follow-ups</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : "Sent answers saved"}</span></div>
+      <div className={styles.roomStage} data-state={live}>
+        <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
+        <div className={styles.roomStatus}><b>AI interviewer</b><span aria-live="polite">{busy === "feedback" ? "Writing feedback…" : paused ? "Paused" : STATE_LABEL[live]}</span></div>
+        <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
-
-      {typing && !done && (
-        <textarea
-          className={ui.answerBox}
-          value={interim ? `${draft} ${interim}`.trim() : draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            clearSilence();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-          placeholder="Type your answer. Ctrl+Enter to send."
-          aria-label="Your answer"
-          disabled={busy !== null}
-        />
-      )}
-
+      {!done && <div className={styles.answer}>
+        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => { stopListening(); setTyping(true); }}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { setTyping(false); startListening(); }}>Voice</button></div></div>
+        <textarea className={ui.answerBox} value={interim ? `${draft} ${interim}`.trim() : draft} onChange={(e) => { setDraft(e.target.value); clearSilence(); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} placeholder="Answer as you would in an interview." aria-label="Your answer" disabled={busy !== null} />
+        {!typing && <button type="button" className={ui.textBtn} onClick={listening ? stopListening : startListening} disabled={busy !== null}>{listening ? "Stop microphone" : "Start microphone"}</button>}
+        <div className={styles.roomControls}><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { pause(); setEndOpen(true); }}>End & review</button><button type="button" className={ui.btn} data-primary="" disabled={busy !== null || !hasAnswer} onClick={() => void send()}>{busy === "turn" ? "Sending…" : sendFailed ? "Retry answer" : "Send answer"}</button></div>
+      </div>}
+      {!done && <button type="button" className={ui.textBtn} aria-expanded={showTranscript} onClick={() => setShowTranscript((t) => !t)}>{showTranscript ? "Hide transcript" : "Show transcript"}</button>}
+      {leaveOpen && <Dialog title="Leave this session?" onClose={() => { setLeaveOpen(false); unpause(); }}><p>Sent answers are saved. Save & leave also keeps your unfinished answer on this browser.</p><footer><button type="button" className={ui.btn} onClick={() => { setLeaveOpen(false); unpause(); }}>Keep going</button><button type="button" className={ui.btn} onClick={() => { setLeaveOpen(false); setConfirmDiscard(true); }}>Discard session</button><button type="button" className={ui.btn} data-primary="" onClick={saveAndLeave}>Save & leave</button></footer></Dialog>}
+      {confirmDiscard && <Dialog title="Discard session?" onClose={() => { setConfirmDiscard(false); unpause(); }}><p>This deletes the session without feedback.</p><footer><button type="button" className={ui.btn} onClick={keepGoing}>Keep going</button><button type="button" className={ui.btn} data-danger="" onClick={discard}>Discard session</button></footer></Dialog>}
+      {endOpen && <Dialog title="End & review?" onClose={() => { setEndOpen(false); unpause(); }}><p>{hasAnswer ? "Your unfinished answer will be included in the review." : "Review the answers you gave. With no answers, leave without a score."}</p><footer><button type="button" className={ui.btn} onClick={() => { setEndOpen(false); unpause(); }}>Keep going</button><button type="button" className={ui.btn} data-primary="" onClick={() => { setEndOpen(false); end(); }}>End & review</button></footer></Dialog>}
       {error && <p className={ui.warn}>{error}</p>}
 
       {/* After the call: the transcript and the downloads sit right under the stage, before the
@@ -869,7 +725,7 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
       {(done || feedback?.scores) && (
         <div className={ui.debriefBar}>
           <button className={ui.btn} type="button" aria-expanded={showTranscript} onClick={() => setShowTranscript((t) => !t)}>
-            {showTranscript ? "Hide transcript" : "Read transcript"}
+            {showTranscript ? "Hide transcript" : "Show transcript"}
           </button>
           <span className={ui.callBarGap} />
           <button className={ui.textBtn} type="button" onClick={downloadTranscript}>
@@ -900,7 +756,8 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
       <div ref={endRef} />
       {feedback?.scores ? (
         <>
-          <ScoreCard result={feedback} />
+          <div className={styles.focus}><h3>{feedback.improvements?.[0] ?? "Review your strongest next step."}</h3><p className={ui.sub}>AI practice feedback · not a hiring prediction</p><button type="button" className={ui.btn} data-primary="" onClick={onClose}>Retry question</button></div>
+          <details className={ui.debriefMore}><summary>Scores and feedback</summary><ScoreCard result={feedback} /></details>
           {feedback.comparison &&
             feedback.comparison.covered.length + feedback.comparison.missed.length + feedback.comparison.different.length > 0 && (
               <details className={ui.debriefMore}>
@@ -987,11 +844,6 @@ export function MockInterview({ questionId, questionText, turn }: { questionId: 
               </p>
             </details>
           )}
-          <div className={ui.actions}>
-            <button className={ui.btn} data-primary="" type="button" onClick={start}>
-              Try again
-            </button>
-          </div>
         </>
       ) : endedEarly ? (
         <div className={ui.callout}>

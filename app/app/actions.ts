@@ -663,6 +663,14 @@ export async function discardMockAction(input: { sessionId: string }): Promise<v
 
 const LOST = "That interview could not be found. Start it again.";
 
+/** Resume the owned, server-side copy; never accept a session supplied by the browser. */
+export async function resumeMockAction(input: { sessionId: string; questionId: string }): Promise<MockTurnResult> {
+  const { db, userId } = await ws();
+  const session = await loadMock(db, userId, input.sessionId);
+  if (!session || session.questionId !== input.questionId) return { error: LOST };
+  return { sessionId: input.sessionId, session };
+}
+
 /** The stored session, or null when it is gone or unreadable. */
 async function loadMock(db: Parameters<typeof getMockSession>[0], userId: string, sessionId: unknown): Promise<MockSession | null> {
   if (typeof sessionId !== "string" || !sessionId) return null;
@@ -681,12 +689,14 @@ async function loadMock(db: Parameters<typeof getMockSession>[0], userId: string
  * replaced. If the model fails, a safe stock follow-up keeps the interview moving. The
  * session is kept on the server and saved every turn, so it only ever moves forward.
  */
-export async function mockTurnAction(input: { sessionId: string; answer: string }): Promise<MockTurnResult> {
+export async function mockTurnAction(input: { sessionId: string; answer: string; turns?: number }): Promise<MockTurnResult> {
   const w = await ws();
   const { db, userId } = w;
   const s = await loadMock(db, userId, input.sessionId);
   if (!s) return { error: LOST };
   const sessionId = input.sessionId;
+  // A lost response may be retried. Return the saved turn, rather than applying it twice.
+  if (input.turns !== undefined && input.turns !== s.turns.length) return { sessionId, session: s };
   if (s.status === "done") return { error: "This interview has finished." };
   const found = await findQuestion(db, userId, s.questionId);
   if (!found) return { error: "Unknown question." };

@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { saveModelAnswerAction, type ModelAnswerState } from "../actions";
 import type { ModelAnswer } from "@/lib/interview/model-answer";
 import ui from "../ui.module.css";
+import { interviewRequest } from "./request";
 
 /**
  * The model answer for one question: read it, close it, then answer in your own words -
@@ -13,8 +14,9 @@ import ui from "../ui.module.css";
  */
 export function ModelAnswerPanel({ questionId, answer }: { questionId: string; answer: ModelAnswer | null }) {
   const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(answer?.text ?? "");
   const [state, save, saving] = useActionState<ModelAnswerState | null, FormData>(async (prev, fd) => {
-    const r = await saveModelAnswerAction(prev, fd);
+    const r = await interviewRequest(saveModelAnswerAction(prev, fd));
     if (r.saved) setEditing(false);
     return r;
   }, null);
@@ -35,14 +37,14 @@ export function ModelAnswerPanel({ questionId, answer }: { questionId: string; a
   return (
     <>
       {editing ? (
-        <form className={ui.stack} action={save}>
+        <form className={ui.stack} action={save} data-dirty={text !== (answer?.text ?? "")} data-answer-editor="">
           <input type="hidden" name="questionId" value={questionId} />
-          <textarea name="modelAnswer" className={ui.answerBox} defaultValue={answer?.text ?? ""} aria-label="Model answer" />
+          <textarea name="modelAnswer" className={ui.answerBox} value={text} onChange={(e) => setText(e.target.value)} aria-label="Model answer" />
           <div className={ui.editorFoot}>
-            <button className={ui.btn} data-primary="" type="submit" disabled={saving}>
+            <button className={ui.btn} data-primary="" type="submit" disabled={saving || !text.trim() || text === answer?.text}>
               {saving ? "Saving…" : "Save model answer"}
             </button>
-            <button className={ui.btn} type="button" onClick={() => setEditing(false)}>
+            <button className={ui.btn} type="button" onClick={() => { setText(answer?.text ?? ""); setEditing(false); }}>
               Cancel
             </button>
             {state?.error && <span className={ui.warn}>{state.error}</span>}
@@ -62,7 +64,7 @@ export function ModelAnswerPanel({ questionId, answer }: { questionId: string; a
               ))}
           </blockquote>
           <div className={ui.editorFoot}>
-            <button className={ui.textBtn} type="button" onClick={() => setEditing(true)}>
+            <button className={ui.textBtn} type="button" onClick={() => { setText(answer?.text ?? ""); setEditing(true); }}>
               Edit model answer
             </button>
             {state?.saved && <span className={ui.sub}>Saved.</span>}

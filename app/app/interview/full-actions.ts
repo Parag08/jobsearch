@@ -252,10 +252,11 @@ export async function finishFullAction(input: { sessionId: string; answer?: stri
 }
 
 /** A finished interview's saved debrief, to show it again. */
-export async function fullDebriefAction(sessionId: string): Promise<FullDebriefResult> {
+export async function fullDebriefAction(sessionId: string, applicationId?: string | null): Promise<FullDebriefResult> {
   const w = await ws();
   const stored = await getFullSession(w.db, w.userId, sessionId);
-  if (!stored || stored.status !== "done" || !stored.scores || stored.overall === null) return { error: "No debrief for that interview yet." };
+  if (!stored || (applicationId !== undefined && stored.applicationId !== applicationId) || stored.status !== "done") return { error: "No saved review for that interview." };
+  if (!stored.scores || stored.overall === null) return { error: "Your transcript is saved. Feedback is unavailable; you can retry below.", sessionId: stored.id, session: parseFullSession(stored.session) };
   return {
     sessionId: stored.id,
     session: parseFullSession(stored.session),

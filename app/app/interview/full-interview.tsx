@@ -17,11 +17,15 @@ import { combineVoice, deliveryNotes, FILLERS_PER_100_LIMIT, pitchHz, summarizeV
 import { outOfFive } from "@/lib/interview/score";
 import { endOfTurnMs, shouldCutIn, type TurnSettings } from "@/lib/interview/turn-taking";
 import type { FullInterviewCard } from "@/lib/services/full-interview";
-import { AgentAvatar } from "./agent-avatar";
 import { ScoreCard } from "./score-card";
 import { LANGS, onSpeakingChange, openMicLevel, primeAudio, recognitionCtor, speak, speechActivity, stopSpeaking, type MicMeter, type SpeechRecognitionLike } from "./speech";
 import { RateLine } from "./rate-line";
 import ui from "../ui.module.css";
+import styles from "./workspace.module.css";
+import { Dialog } from "./dialog";
+import { interviewRequest } from "./request";
+import { InterviewAvatar } from "./interview-avatar";
+import { useRouter, useSearchParams } from "next/navigation";
 
 /**
  * The full mock interview (docs/FULL-INTERVIEW.md): one application's round, many topics, one
@@ -81,6 +85,12 @@ export function FullInterview({
   /** Hands-free end-of-turn settings (INTERVIEW_TURN_*); null = the candidate presses "Done answering". */
   turn: TurnSettings | null;
 }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const exit = () => router.push(`/app/interview?${new URLSearchParams(questionBase)}`);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [endOpen, setEndOpen] = useState(false);
+  const reportOpened = useRef<string | null>(null);
   const questionHref = (id: string) => `/app/interview?${new URLSearchParams({ ...questionBase, q: id }).toString()}`;
   const [tone, setTone] = useState<Tone>("neutral");
   const [voice, setVoice] = useState(true);
@@ -96,8 +106,9 @@ export function FullInterview({
   const [speaking, setSpeaking] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sendFailed, setSendFailed] = useState(false);
   const [debrief, setDebrief] = useState<FullDebriefResult | null>(null);
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(true);
   const [showTranscript, setShowTranscript] = useState(false);
   const [caption, setCaption] = useState<{ who: string; text: string } | null>(null);
   const [micLevel, setMicLevel] = useState(0);
@@ -326,6 +337,7 @@ export function FullInterview({
     sessionRef.current = s;
     idRef.current = id;
     setStartedAt(Date.now());
+    try { setDraft(sessionStorage.getItem(`interview:full:${id}`) ?? ""); } catch { /* storage unavailable */ }
     setDebrief(null);
     const last = [...s.turns].reverse().find((t) => t.role === "interviewer");
     if (s.status === "running" && last) void interviewerSays(greet && voice ? `${GREETING} ${last.text}` : last.text);
@@ -340,7 +352,7 @@ export function FullInterview({
     voiceFrames.current = [];
     setError(null);
     setBusy("start");
-    const r = await startFullAction({ applicationId: card.applicationId, tone });
+    const r = await interviewRequest(startFullAction({ applicationId: card.applicationId, tone }));
     setBusy(null);
     if (r.error || !r.session || !r.sessionId) return setError(r.error ?? "Could not start.");
     enter(r.sessionId, r.session, true);
@@ -350,7 +362,7 @@ export function FullInterview({
     primeAudio();
     setError(null);
     setBusy("start");
-    const r = await resumeFullAction(id);
+    const r = await interviewRequest(resumeFullAction(id));
     setBusy(null);
     if (r.error || !r.session || !r.sessionId) return setError(r.error ?? "Could not resume.");
     enter(r.sessionId, r.session, false);
@@ -360,9 +372,10 @@ export function FullInterview({
     setError(null);
     setViewing(id);
     setBusy("feedback");
-    const r = await fullDebriefAction(id);
+    const r = await interviewRequest(fullDebriefAction(id, card.applicationId));
     setBusy(null);
-    if (r.error || !r.session) return setError(r.error ?? "No debrief.");
+    if (!r.session) return setError(r.error ?? "No debrief.");
+    if (r.error) setError(r.error);
     setSession(r.session);
     setSessionId(id);
     setDebrief(r);
@@ -380,11 +393,12 @@ export function FullInterview({
     stopListening();
     const v = voiceFor(answer);
     setBusy("turn");
+    setSendFailed(false);
     setDraft("");
     setError(null);
     const g = gen.current;
     const sent = performance.now();
-    const r = await fullTurnAction({ sessionId: id, answer, turns: s.turns.length, cutIn: opts.cutIn });
+    const r = await interviewRequest(fullTurnAction({ sessionId: id, answer, turns: s.turns.length, cutIn: opts.cutIn }));
     if (g !== gen.current) return;
     const restore = () => {
       draftRef.current = answer;
@@ -403,6 +417,7 @@ export function FullInterview({
     setBusy(null);
     busyRef.current = null;
     if (r.error || !r.session) {
+      setSendFailed(true);
       restore();
       return setError(r.error ?? "The interviewer lost the thread.");
     }
@@ -452,11 +467,6 @@ export function FullInterview({
     else if (handsFreeRef.current && canListen && !typing && sessionRef.current?.status === "running") startListening();
   }
 
-  function askDiscard() {
-    pause();
-    setConfirmDiscard(true);
-  }
-
   function keepGoing() {
     setConfirmDiscard(false);
     unpause();
@@ -471,8 +481,8 @@ export function FullInterview({
     clearSilence();
     setConfirmDiscard(false);
     if (id) {
-      const r = await discardFullAction(id);
-      if (r.error) setError(r.error);
+      const r = await interviewRequest(discardFullAction(id));
+      if (r.error) return setError(r.error);
     }
     pausedRef.current = false;
     setPaused(false);
@@ -485,12 +495,13 @@ export function FullInterview({
     idRef.current = null;
     setDebrief(null);
     setShowTranscript(false);
+    exit();
   }
 
   async function finish() {
     const id = idRef.current;
     const s = sessionRef.current;
-    if (!id || !s || busyRef.current === "feedback") return;
+    if (!id || !s || busyRef.current) return;
     gen.current += 1;
     pausedRef.current = false;
     setPaused(false);
@@ -507,103 +518,57 @@ export function FullInterview({
     busyRef.current = "feedback";
     setError(null);
     const v = pending ? voiceFor(pending) : null;
-    const r = await finishFullAction({ sessionId: id, answer: pending || undefined, voice: combineVoice(v ? [...spoken.current, v] : spoken.current) });
+    const r = await interviewRequest(finishFullAction({ sessionId: id, answer: pending || undefined, voice: combineVoice(v ? [...spoken.current, v] : spoken.current) }));
     setBusy(null);
     busyRef.current = null;
     if (r.session) {
       setSession(r.session);
       sessionRef.current = r.session;
     }
-    setDraft("");
     if (r.error) return setError(r.error);
+    setDraft("");
     setDebrief(r);
+    reportOpened.current = id;
+    const query = new URLSearchParams(params.toString());
+    query.set("report", id);
+    router.replace(`/app/interview?${query}`, { scroll: false });
   }
 
   const topicTitle = (id: string) => session?.plan.topics.find((t) => t.id === id)?.short ?? id;
 
-  // ---- lobby ------------------------------------------------------------------------------
+  const report = params.get("report");
+  useEffect(() => {
+    if (!report || reportOpened.current === report) return;
+    reportOpened.current = report;
+    void showLast(report);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report]);
+
+  useEffect(() => {
+    if (!sessionId || session?.status !== "running") return;
+    try { sessionStorage.setItem(`interview:full:${sessionId}`, `${draft} ${interim}`.trim()); } catch { /* Save & leave reports unavailable storage. */ }
+  }, [sessionId, session?.status, draft, interim]);
+
+  function saveAndLeave() {
+    try { if (sessionId) sessionStorage.setItem(`interview:full:${sessionId}`, `${draftRef.current} ${interimRef.current}`.trim()); }
+    catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
+    stopListening(); stopSpeaking(); exit();
+  }
+
   if (!session) {
-    return (
-      <div className={ui.meeting}>
-        <div className={ui.stage} data-size="lobby">
-          <AgentAvatar getState={() => "idle"} getLevel={() => 0} label="AI interviewer, waiting" lift={0.55} />
-          <div className={ui.stageTop}>
-            <span className={ui.agentName}>{card.source === "general" ? "Practice interview" : card.company}</span>
-            <span className={ui.status} data-state="idle">
-              {TONE_LABEL[tone]} · up to {Math.min(maxTopics, card.topics)} of {card.topics} topics
-            </span>
-          </div>
-          <div className={ui.join}>
-            {card.runningId ? (
-              <>
-                <button className={ui.btn} data-primary="" type="button" onClick={() => void resume(card.runningId!)} disabled={busy !== null}>
-                  {busy === "start" ? "Joining…" : "Resume interview"}
-                </button>
-                <button className={ui.btn} type="button" onClick={() => void start()} disabled={busy !== null}>
-                  Start a new one
-                </button>
-              </>
-            ) : (
-              <button className={ui.btn} data-primary="" type="button" onClick={() => void start()} disabled={busy !== null}>
-                {busy === "start" ? "Joining…" : "Start full interview"}
-              </button>
-            )}
-            <p>
-              {card.source === "general"
-                ? "A general behavioural interview from the question bank, starting with the areas you have practised least."
-                : card.interviewer
-                  ? `You'll be interviewed by ${card.interviewer}.`
-                  : `A hiring manager at ${card.company} for the ${card.role} role.`}
-            </p>
-          </div>
-        </div>
-        <div className={ui.settings}>
-          <label className={ui.toggle}>
-            Interviewer
-            <select className={ui.input} value={tone} onChange={(e) => setTone(e.target.value as Tone)} aria-label="Interviewer style">
-              {TONES.map((t) => (
-                <option key={t} value={t}>
-                  {TONE_LABEL[t]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={ui.toggle}>
-            <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Interviewer speaks
-          </label>
-          {canListen && (
-            <label className={ui.toggle}>
-              <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} /> Hands-free
-            </label>
-          )}
-        </div>
-        {error && <p className={ui.warn}>{error}</p>}
-        {card.history.length > 0 && (
-          <details className={ui.reveal} open={card.history.length <= 3}>
-            <summary>
-              Past interviews <span className={ui.sectionMeta}>{card.history.length}{card.best !== null ? ` · best ${outOfFive(card.best)}` : ""}</span>
-            </summary>
-            <ul className={ui.rows}>
-              {card.history.map((h) => (
-                <li key={h.id} className={ui.row}>
-                  <div>
-                    <p>
-                      {h.at.slice(0, 10)} · {h.topics} {h.topics === 1 ? "topic" : "topics"}
-                    </p>
-                  </div>
-                  <span className={ui.mono}>
-                    {outOfFive(h.overall)}{" "}
-                    <button className={ui.textBtn} type="button" onClick={() => void showLast(h.id)} disabled={busy !== null}>
-                      {busy === "feedback" && viewing === h.id ? "Opening…" : "Open report"}
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
-    );
+    if (report) return <div className={styles.room}><button type="button" className={ui.textBtn} onClick={exit}>Back to preparation</button><p role="status">{error ?? "Opening saved session…"}</p></div>;
+    return <Dialog title="Mock setup" onClose={exit}>
+      <section>
+        <p>{card.source === "general" ? "General practice" : `${card.company} · ${card.role}`}</p>
+        <p className={ui.sub}>Up to {Math.min(maxTopics, card.topics)} topics · adaptive follow-ups · one debrief</p>
+        <label className={ui.toggle}>Interviewer style<select className={ui.input} value={tone} onChange={(e) => setTone(e.target.value as Tone)}>{TONES.map((t) => <option key={t} value={t}>{TONE_LABEL[t]}</option>)}</select></label>
+        <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => setTyping(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
+        <label className={ui.toggle}><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} />Interviewer speaks</label>
+        {!typing && <><label className={ui.toggle}>Accent<select className={ui.input} value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></label><label className={ui.toggle}><input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />Hands-free</label><p className={ui.sub}>Voice transcription uses your browser’s speech service. Inspect and edit the words before sending; turn off hands-free to send manually.</p></>}
+        {error && <p role="alert">{error}</p>}
+      </section>
+      <footer><button type="button" className={ui.btn} onClick={exit}>Cancel</button><button type="button" className={ui.btn} data-primary="" disabled={busy !== null} onClick={() => void (card.runningId ? resume(card.runningId) : start())}>{busy ? "Joining…" : card.runningId ? "Resume interview" : "Start interview"}</button></footer>
+    </Dialog>;
   }
 
   // ---- room -------------------------------------------------------------------------------
@@ -611,135 +576,44 @@ export function FullInterview({
   const live = agentState({ ended: done && busy !== "feedback", busy: busy !== null, speaking, listening });
   const asked = topicsAsked(session).length;
   const hasAnswer = Boolean(`${draft}${interim}`.trim());
-  const bars = [0.15, 0.35, 0.6, 0.85];
 
   return (
-    <div className={ui.meeting}>
-      <div className={ui.stage} data-state={live}>
-        <AgentAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
-        <div className={ui.stageTop}>
-          <span className={ui.agentName}>{session.plan.company || "Practice interview"}</span>
-          <span className={ui.status} data-state={live} aria-live="polite">
-            {busy === "feedback" ? "Writing your debrief…" : paused ? "Paused" : STATE_LABEL[live]}
-          </span>
-          <span className={ui.stageClock}>
-            {fmt(clock)} · topic {asked} of up to {Math.min(session.settings.maxTopics, session.plan.topics.length)}
-          </span>
-        </div>
-        {caption?.text && (
-          <p className={ui.caption} aria-live="off">
-            <b>{caption.who}</b> {caption.text}
-          </p>
-        )}
-        {!done && confirmDiscard && (
-          <div className={ui.callBar} role="group" aria-label="Discard this interview?">
-            <span className={ui.callBarNote}>Discard this interview? You won&apos;t get a debrief and it is deleted.</span>
-            <span className={ui.callBarGap} />
-            <button className={ui.iconBtn} type="button" onClick={keepGoing} autoFocus>
-              Keep going
-            </button>
-            <button className={ui.btn} data-danger="" type="button" onClick={() => void discard()}>
-              Discard
-            </button>
-          </div>
-        )}
-        {!done && !confirmDiscard && (
-          <div className={ui.callBar}>
-            {paused && <span className={ui.callBarNote}>Paused - take your time. Your answer so far is kept.</span>}
-            {!paused && canListen && (
-              <button
-                className={ui.iconBtn}
-                type="button"
-                data-on={listening ? "" : undefined}
-                onClick={listening ? stopListening : startListening}
-                aria-pressed={listening}
-                disabled={busy !== null}
-                aria-label={listening ? "Mute microphone" : "Unmute microphone"}
-              >
-                {listening ? "Mic on" : "Mic off"}
-                <span className={ui.micBars} aria-hidden="true">
-                  {bars.map((b) => (
-                    <i key={b} data-on={listening && micLevel > b ? "" : undefined} />
-                  ))}
-                </span>
-              </button>
-            )}
-            {!paused && (
-              <button className={ui.iconBtn} type="button" aria-pressed={typing} data-on={typing ? "" : undefined} onClick={() => setTyping((t) => !t)}>
-                {typing ? "Hide keyboard" : "Type"}
-              </button>
-            )}
-            {!paused && (typing || !handsFree || !canListen || !turn) && hasAnswer && (
-              <button className={ui.btn} data-primary="" type="button" onClick={() => void send()} disabled={busy !== null}>
-                {busy === "turn" ? "Waiting…" : "Done answering"}
-              </button>
-            )}
-            <span className={ui.callBarGap} />
-            <button
-              className={ui.iconBtn}
-              type="button"
-              data-on={paused ? "" : undefined}
-              aria-pressed={paused}
-              onClick={paused ? unpause : pause}
-              disabled={busy === "feedback"}
-              title={paused ? "Carry on with the interview" : "Pause the interview"}
-            >
-              {paused ? "Resume" : "Pause"}
-            </button>
-            <button className={ui.iconBtn} type="button" onClick={askDiscard} disabled={busy === "feedback"} title="Discard this interview without a debrief">
-              Discard
-            </button>
-            <button className={ui.btn} type="button" onClick={() => void finish()} disabled={busy === "feedback"} title="End the interview and get your debrief">
-              End and debrief
-            </button>
-          </div>
-        )}
+    <div className={styles.room} data-interview-room="">
+      <div className={styles.roomHead}><div><b>{session.plan.company || "General practice"}</b><p>Full mock interview{card.role ? ` · ${card.role}` : ""}</p></div><button className={ui.textBtn} type="button" disabled={busy !== null} onClick={() => { if (done) exit(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to prepare" : "Leave"}</button></div>
+      <div className={styles.roomHead}><span className={ui.sub}>{asked} of {Math.min(session.settings.maxTopics, session.plan.topics.length)} topics · {fmt(clock)}</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : busy === "feedback" ? "Preparing feedback…" : "Sent answers saved"}</span></div>
+      <div className={styles.roomStage} data-state={live}>
+        <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
+        <div className={styles.roomStatus}><b>AI interviewer</b><span aria-live="polite">{busy === "feedback" ? "Writing your debrief…" : paused ? "Paused" : STATE_LABEL[live]}</span></div>
+        <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
-
-      {typing && !done && (
-        <textarea
-          className={ui.answerBox}
-          value={interim ? `${draft} ${interim}`.trim() : draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            clearSilence();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-          placeholder="Type your answer. Ctrl+Enter to send."
-          aria-label="Your answer"
-          disabled={busy !== null}
-        />
-      )}
-
+      {!done && <div className={styles.answer}>
+        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => { stopListening(); setTyping(true); }}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { setTyping(false); startListening(); }}>Voice</button></div></div>
+        <textarea className={ui.answerBox} value={interim ? `${draft} ${interim}`.trim() : draft} onChange={(e) => { setDraft(e.target.value); clearSilence(); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} placeholder="Answer as you would in an interview." aria-label="Your answer" disabled={busy !== null} />
+        {!typing && <button type="button" className={ui.textBtn} onClick={listening ? stopListening : startListening} disabled={busy !== null}>{listening ? "Stop microphone" : "Start microphone"}</button>}
+        <div className={styles.roomControls}><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { pause(); setEndOpen(true); }}>End & review</button><button className={ui.btn} data-primary="" type="button" disabled={busy !== null || !hasAnswer} onClick={() => void send()}>{busy === "turn" ? "Sending…" : sendFailed ? "Retry answer" : "Send answer"}</button></div>
+      </div>}
+      {leaveOpen && <Dialog title="Leave this session?" onClose={() => { setLeaveOpen(false); unpause(); }}><p>Sent answers are saved. Save & leave also keeps your unfinished answer on this browser.</p><footer><button type="button" className={ui.btn} onClick={() => { setLeaveOpen(false); unpause(); }}>Keep going</button><button type="button" className={ui.btn} onClick={() => { setLeaveOpen(false); setConfirmDiscard(true); }}>Discard session</button><button type="button" className={ui.btn} data-primary="" onClick={saveAndLeave}>Save & leave</button></footer></Dialog>}
+      {confirmDiscard && <Dialog title="Discard session?" onClose={() => { setConfirmDiscard(false); unpause(); }}><p>This deletes the session without feedback.</p><footer><button type="button" className={ui.btn} onClick={keepGoing}>Keep going</button><button type="button" className={ui.btn} data-danger="" onClick={() => void discard()}>Discard session</button></footer></Dialog>}
+      {endOpen && <Dialog title="End & review?" onClose={() => { setEndOpen(false); unpause(); }}><p>{hasAnswer ? "Your unfinished answer will be included in the review." : canScoreFull(session) ? "Review the topics you answered. Unasked topics are not scored." : "There are no answers to review yet. You can leave without a score."}</p><footer><button type="button" className={ui.btn} onClick={() => { setEndOpen(false); unpause(); }}>Keep going</button><button type="button" className={ui.btn} data-primary="" onClick={() => { setEndOpen(false); if (canScoreFull(session, draft)) void finish(); else saveAndLeave(); }}>{canScoreFull(session, draft) ? "End & review" : "Save & leave"}</button></footer></Dialog>}
       {error && <p className={ui.warn}>{error}</p>}
 
       <div className={ui.debriefBar}>
         <button className={ui.btn} type="button" aria-expanded={showTranscript} onClick={() => setShowTranscript((t) => !t)}>
-          {showTranscript ? "Hide transcript" : "Read transcript"}
+          {showTranscript ? "Hide transcript" : "Show transcript"}
         </button>
         <span className={ui.callBarGap} />
         {done && (
           <button
             className={ui.textBtn}
             type="button"
-            onClick={() => {
-              setSession(null);
-              setDebrief(null);
-              setViewing(null);
-              setShowTranscript(false);
-            }}
+            onClick={() => router.push(`/app/interview?${new URLSearchParams({ ...questionBase, view: "history" })}`)}
             disabled={busy !== null}
           >
             Past interviews
           </button>
         )}
         {done && (
-          <button className={ui.textBtn} type="button" onClick={() => void start()} disabled={busy !== null}>
+          <button className={ui.textBtn} type="button" onClick={() => { setSession(null); setDebrief(null); setViewing(null); setShowTranscript(false); router.push(`/app/interview?${new URLSearchParams({ ...questionBase, full: "1" })}`); }} disabled={busy !== null}>
             Start a new interview
           </button>
         )}
@@ -747,7 +621,7 @@ export function FullInterview({
 
       {showTranscript && done && sessionId && (
         <p className={ui.sub}>
-          Rate the interviewer&apos;s questions below: your ratings, and what it should have asked, are how we measure and improve it.{" "}
+          Feedback on the interviewer, separate from your practice score.{" "}
           <a href="/api/interview-eval" download>
             Download the eval set
           </a>
@@ -764,7 +638,12 @@ export function FullInterview({
               </span>
               <p>{t.text}</p>
               {done && sessionId && t.role === "interviewer" && i > 0 && t.move !== "close" && (
-                <RateLine sessionId={sessionId} turnIndex={i} initial={debrief?.ratings?.[i]} />
+                <RateLine sessionId={sessionId} turnIndex={i} initial={debrief?.ratings?.[i]} onSaved={(rating) => setDebrief((previous) => {
+                  if (!previous) return previous;
+                  const ratings = { ...previous.ratings };
+                  if (rating) ratings[i] = rating; else delete ratings[i];
+                  return { ...previous, ratings };
+                })} />
               )}
             </li>
           ))}
@@ -774,7 +653,8 @@ export function FullInterview({
       <div ref={endRef} />
       {debrief?.scores && (
         <>
-          <ScoreCard result={debrief} />
+          <div className={styles.focus}><h3>{debrief.improvements?.[0] ?? "Review your strongest next step."}</h3><p className={ui.sub}>AI practice feedback · not a hiring prediction</p><a className={ui.btn} data-primary="" href={questionHref(debrief.perTopic?.find((p) => p.verdict === "weak")?.topicId ?? debrief.perTopic?.find((p) => p.verdict === "partial")?.topicId ?? session.plan.topics[0].id)}>Retry focus question</a></div>
+          <details className={ui.debriefMore}><summary>Scores and feedback</summary><ScoreCard result={debrief} /></details>
 
           {debrief.moments && debrief.moments.length > 0 && (
             <div className={ui.callout}>
@@ -795,23 +675,24 @@ export function FullInterview({
             </div>
           )}
 
-          <details className={ui.debriefMore} open>
+          <details className={ui.debriefMore}>
             <summary>
               The path the interview took
               <span className={ui.sectionMeta}>{asked} {asked === 1 ? "topic" : "topics"}</span>
             </summary>
             <ol className={ui.debriefList}>
-              {topicsAsked(session).map((id) => {
+              {session.plan.topics.map((topic) => {
+                const id = topic.id;
                 const v = debrief.perTopic?.find((p) => p.topicId === id);
                 const moves = session.turns.filter((t) => t.topicId === id).map((t) => moveLabel(t.move)).filter(Boolean);
                 return (
                   <li key={id}>
                     {v && (
                       <span className={ui.tag} data-tone={VERDICT_TONE[v.verdict]}>
-                        {VERDICT_LABEL[v.verdict]}
+                        {v.verdict === "held" ? "On track" : "Focus next"}
                       </span>
                     )}{" "}
-                    <a href={questionHref(id)}>{topicTitle(id)}</a>
+                    {!v && <span className={ui.tag}>Not covered</span>} <a href={questionHref(id)}>{topicTitle(id)}</a>
                     {moves.length > 0 && <span className={ui.sectionMeta}> · {moves.join(", ")}</span>}
                     {v?.note && <p className={ui.sub}>{v.note}</p>}
                   </li>

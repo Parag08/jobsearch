@@ -2,6 +2,14 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-11-29 - Interview preparation workspace
+
+Interview now leads with a company/role chooser, searchable question list and Your answer / Model answer / Role-play materials. Mobile opens a separate question detail view. Written answers retain independent freeform and STAR drafts and guard dirty navigation. Past sessions combines saved full reports and question attempts; `application` disambiguates roles and `report` opens the selected full session, including saved transcripts whose feedback needs retrying.
+
+Full and single-question mocks use setup dialogs and focused rooms. The existing AgentAvatar renderer and interview domain remain unchanged; reduced motion uses its static fallback. Unsent room drafts are retained in sessionStorage, while submitted turns and plans stay server-side. Single-question resumes check ownership and stable question ids, and turn-count retries do not append the same answer again. Interviewer ratings survive closing and reopening the transcript. No schema or provider changes.
+
+When several applications share a company, selection is explicit; only the selected application's stable role-question ids are shown, avoiding shared legacy company-question notes. Full mocks can still use that role's job-ad plan. The prepared-round/job-ad distinction stays visible. QA Engineer bot review follows the PR before Parag reviews and merges.
+
 ## Quick mock interview token ledger
 
 Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry.

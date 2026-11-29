@@ -22,13 +22,21 @@ import type { Question } from "@/lib/interview/questions";
 import { fullInterviewSettingsFromEnv, type FullInterviewSettings } from "@/lib/interview/full-plan";
 import { turnSettingsFromEnv } from "@/lib/interview/turn-taking";
 import { GENERAL, choosePrep, prepEntries, type PrepEntry } from "@/lib/interview/prep";
-import { fullInterviewsFor, generalInterviewCard, type FullInterviewCard } from "@/lib/services/full-interview";
+import { fullInterviewsFor, fullPlanFor, generalInterviewCard, type FullInterviewCard } from "@/lib/services/full-interview";
+import { listFullSessions } from "@/lib/repos/full-sessions";
 import { outOfFive } from "@/lib/interview/score";
 import { listCaseSessions, type StoredCaseSession } from "@/lib/repos/case-sessions";
 import { caseLibrary } from "./cases";
 import { caseProgress, type CaseProgress } from "@/lib/interview/case-progress";
 import { BehaviouralView, CaseRoom, FullInterview } from "./interview-views";
 import ui from "../ui.module.css";
+import styles from "./workspace.module.css";
+import { PreparationHeader } from "./preparation-header";
+import { PastSessions } from "./past-sessions";
+import { listRoleQuestions } from "@/lib/repos/role-questions";
+import { roleQuestions } from "@/lib/interview/role-questions";
+import { companyQuestions as questionsForCompany, companySlug } from "@/lib/interview/company-questions";
+import { companyTemplates } from "@/lib/interview/bank-data";
 
 /**
  * Interview prep (DESIGN.md section 3, docs/FULL-INTERVIEW.md section 3), company first.
@@ -49,7 +57,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "casing", label: "Cases" },
 ];
 
-type Params = { prep?: string; tab?: string; q?: string; case?: string; type?: string; company?: string; full?: string };
+type Params = { prep?: string; tab?: string; q?: string; case?: string; type?: string; company?: string; full?: string; view?: string; application?: string; report?: string };
 
 const url = (p: Record<string, string | undefined>) => {
   const sp = new URLSearchParams();
@@ -64,7 +72,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   if (!w) redirect("/signin");
   const { db, userId } = w;
   const params = await searchParams;
-  const [env, companyQs, apps] = await Promise.all([envFor(db, userId), listCompanyQuestions(db, userId), listApplications(db, userId)]);
+  const [env, companyQs, apps, allRoleQs] = await Promise.all([envFor(db, userId), listCompanyQuestions(db, userId), listApplications(db, userId), listRoleQuestions(db, userId)]);
   const settings = fullInterviewSettingsFromEnv(env);
 
   const entries = prepEntries(
@@ -74,11 +82,15 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   );
   const prep = choosePrep(params, entries, (id) => companyQs.find((q) => q.id === id)?.company ?? null);
   const entry = entries.find((e) => e.slug === prep) ?? null;
+  const roles = entry ? apps.filter((a) => a.closedReason === null && companySlug(a.company) === entry.slug) : [];
+  const linkedApplication = allRoleQs.find((q) => `role:${q.id}` === params.q)?.applicationId;
+  const application = roles.find((a) => a.id === params.application) ?? roles.find((a) => a.id === linkedApplication) ?? (roles.length === 1 ? roles[0] : null);
+  const ambiguous = roles.length > 1 && !application;
   const tab: Tab = entry ? "behavioural" : TABS.some((t) => t.id === params.tab) ? (params.tab as Tab) : "behavioural";
 
   const needQuestions = tab === "behavioural";
   const needCases = tab === "casing" || entry?.kind === "consulting";
-  const [projects, profile, answers, attempts, caseSessions, customQs, modelAnswers, rolePlays, fullCards, generalCard] = await Promise.all([
+  const [projects, profile, answers, attempts, caseSessions, customQs, modelAnswers, rolePlays, fullCards, generalCard, storedRoleQs, fullHistory] = await Promise.all([
     listProjects(db, userId),
     getProfile(db, userId),
     listAnswers(db, userId),
@@ -89,36 +101,33 @@ export default async function Interview({ searchParams }: { searchParams: Promis
     needQuestions ? listRolePlays(db, userId).catch(() => []) : Promise.resolve([]),
     settings && entry ? fullInterviewsFor(db, userId, settings).catch(() => []) : Promise.resolve([]),
     settings && !entry && tab === "behavioural" ? generalInterviewCard(db, userId, settings).catch(() => null) : Promise.resolve(null),
+    Promise.resolve(allRoleQs),
+    params.view === "history" && !ambiguous ? listFullSessions(db, userId, application?.id ?? null) : Promise.resolve([]),
   ]);
   const bullets = projects.flatMap((p) => p.bullets);
+  const scopedQuestions = application
+    ? [...roleQuestions(storedRoleQs.filter((q) => q.applicationId === application.id), [application]), ...(roles.length > 1 ? [] : questionsForCompany([application], companyTemplates))]
+    : ambiguous ? [] : companyQs.filter((q) => q.company && companySlug(q.company) === prep);
+  const card = entry ? fullCards.find((c) => c.applicationId === application?.id) ?? null : generalCard;
+  const base = { prep, ...(application ? { application: application.id } : {}) };
+  const plan = settings && card ? await fullPlanFor(db, userId, card.applicationId, settings) : null;
 
   return (
-    <>
-      <div className={ui.head}>
-        <h1>Interview prep</h1>
-      </div>
+    <div className={styles.workspace}>
+      {params.full !== "1" && <PreparationHeader entries={entries} prep={prep} roles={roles} applicationId={application?.id ?? null} />}
 
-      <nav className={ui.prepStrip} aria-label="Preparing for">
-        <Link href={url({ prep: GENERAL })} scroll={false} className={ui.prepItem} aria-current={prep === GENERAL ? "page" : undefined}>
-          <b>Practice</b>
-        </Link>
-        {entries.length > 0 && <span className={ui.prepDivider} aria-hidden="true" />}
-        {entries.map((e) => (
-          <Link key={e.slug} href={url({ prep: e.slug })} scroll={false} className={ui.prepItem} aria-current={prep === e.slug ? "page" : undefined}>
-            <b>{e.name}</b>
-            <span>{e.round ?? KIND_LINE[e.kind]}</span>
-          </Link>
-        ))}
-      </nav>
-
-      {entry ? (
+      {ambiguous ? <p className={ui.sub}>Choose a role to see its questions and saved sessions.</p> : params.view === "history" ? (
+        <PastSessions fullSessions={fullHistory} attempts={attempts} questions={entry ? scopedQuestions : [...questionBank.questions, ...customQs]} base={base} />
+      ) : entry ? (
         <CompanyPrep
           env={env}
-          entry={entry}
-          card={fullCards.find((c) => c.slug === entry.slug) ?? null}
+          entry={{ ...entry, role: application?.role ?? entry.role }}
+          applicationId={application?.id}
+          card={card}
+          topics={plan?.topics ?? []}
           settings={settings}
           full={params.full === "1"}
-          questions={companyQs.filter((q) => q.company && entries.find((e) => e.name === q.company)?.slug === entry.slug)}
+          questions={scopedQuestions}
           answers={answers}
           attempts={attempts}
           bullets={bullets}
@@ -130,7 +139,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
         />
       ) : (
         <>
-          <nav className={ui.tabs} aria-label="Practice">
+          <nav className={ui.tabs} aria-label="Practice" data-prep-chrome="">
             {TABS.map((t) => (
               <Link key={t.id} href={url({ prep: GENERAL, tab: t.id })} scroll={false} className={ui.tab} aria-current={t.id === tab ? "page" : undefined}>
                 {t.label}
@@ -147,6 +156,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
                 base={{ prep: GENERAL, tab: "behavioural" }}
                 title="Full practice interview"
                 line={`A general behavioural interview, ${settings ? `up to ${settings.maxTopics} questions` : "several questions"}, starting with what you have practised least. It follows your answers and ends in one debrief.`}
+                topics={plan?.topics ?? []}
               />
               {params.full !== "1" && (
                 <Behavioural
@@ -167,7 +177,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
           {tab === "technical" && <Technical bullets={bullets} extras={(profile?.cvExtras ?? []) as CvExtra[]} />}
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -181,8 +191,10 @@ function FullLead({
   title,
   line,
   env,
+  topics,
 }: {
   env: Record<string, string | undefined>;
+  topics: { id: string; text: string }[];
   card: FullInterviewCard | null;
   settings: FullInterviewSettings | null;
   full: boolean;
@@ -193,7 +205,7 @@ function FullLead({
   if (!settings) {
     return (
       <p className={ui.sub}>
-        The full mock interview is switched off on this deployment (INTERVIEW_FULL_* settings). Practise question by question below.
+        Full mocks are unavailable here. You can still practise individual questions.
       </p>
     );
   }
@@ -201,24 +213,24 @@ function FullLead({
   if (full) {
     return (
       <section className={ui.stack} aria-label={title}>
-        <Link href={url(base)} scroll={false} className={ui.mono}>
-          ← Back to the questions
-        </Link>
         <FullInterview card={card} maxTopics={settings.maxTopics} questionBase={base} turn={turnSettingsFromEnv(env)} />
       </section>
     );
   }
   const status = card.runningId ? "One in progress" : card.best !== null ? `Best ${outOfFive(card.best)}` : null;
   return (
-    <div className={ui.fullLead}>
+    <div className={styles.lead} data-prep-chrome="">
       <div>
         <b>{title}</b>
-        <p>{line}</p>
+        <p>{Math.min(settings.maxTopics, card.topics)} topics · adaptive follow-ups · one debrief</p>
         {status && <p>{status}</p>}
       </div>
-      <Link href={url({ ...base, full: "1" })} className={ui.btn} data-primary="">
-        {card.runningId ? "Resume interview" : "Open full interview"}
-      </Link>
+      <div className={styles.leadActions}>
+        <details><summary className={ui.textBtn}>View topics</summary><ol>{topics.map((topic) => <li key={topic.id}>{topic.text}</li>)}</ol></details>
+        <Link href={url({ ...base, full: "1" })} className={ui.btn} data-primary="" data-mock-primary="">
+          {card.runningId ? "Resume interview" : "Start mock interview"}
+        </Link>
+      </div>
     </div>
   );
 }
@@ -240,6 +252,8 @@ function CompanyPrep({
   sessions,
   caseId,
   caseType,
+  applicationId,
+  topics,
 }: {
   env: Record<string, string | undefined>;
   entry: PrepEntry;
@@ -255,8 +269,10 @@ function CompanyPrep({
   sessions: StoredCaseSession[];
   caseId?: string;
   caseType?: string;
+  applicationId?: string;
+  topics: { id: string; text: string }[];
 }) {
-  const base = { prep: entry.slug };
+  const base = { prep: entry.slug, ...(applicationId ? { application: applicationId } : {}) };
   const n = card?.topics ?? questions.length;
   const asked = settings && settings.maxTopics < n ? ` (${settings.maxTopics} asked)` : "";
   const line =
@@ -267,17 +283,14 @@ function CompanyPrep({
         : "Built from the job ad. Ask your agent to push this round's questions for a more realistic interview.";
   return (
     <>
-      <div className={ui.head}>
-        <h2>
-          {entry.name}
-          {entry.role ? ` · ${entry.role}` : ""}
-        </h2>
-        <span className={ui.sectionMeta}>
-          {entry.round ?? (entry.kind === "consulting" ? "Case and fit" : "From the job ad")}
-        </span>
-      </div>
-      <FullLead env={env} card={card} settings={settings} full={full} base={base} title="Full mock interview" line={line} />
+      {!full && <div className={styles.heading} data-prep-chrome="">
+        <h2>{entry.role || entry.name}</h2>
+        <p>{entry.round ?? (entry.kind === "consulting" ? "Case and fit" : "From the job ad")}{card?.interviewer ? ` · ${card.interviewer}` : ""}</p>
+        {entry.kind === "job" && <p>These questions are based on the job ad, not a confirmed interview round.</p>}
+      </div>}
+      <FullLead env={env} card={card} settings={settings} full={full} base={base} title="Full mock interview" line={line} topics={topics} />
       {!full && !caseId && (
+        questions.length ?
         <Behavioural
           env={env}
           answers={answers}
@@ -289,7 +302,7 @@ function CompanyPrep({
           rolePlays={rolePlays}
           base={base}
           lockedCompany={entry.slug}
-        />
+        /> : <p className={ui.sub}>No questions prepared for this role yet. Ask your assistant to prepare its interview round, or use General practice.</p>
       )}
       {!full && entry.kind === "consulting" && (
         <section className={ui.stack} aria-label="Cases">

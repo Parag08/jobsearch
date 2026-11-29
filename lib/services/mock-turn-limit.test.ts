@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("redirect"
 let db = new FakeDb();
 vi.mock("@/lib/db", () => ({ getWorkspace: async () => ({ db, userId: "u1", mode: "live", email: null, files: null, cannedAi: false }) }));
 
-const { discardMockAction, startMockAction, mockTurnAction } = await import("../../app/app/actions");
+const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction } = await import("../../app/app/actions");
 const QUESTION = "custom:q1";
 
 beforeEach(() => {
@@ -27,6 +27,24 @@ beforeEach(() => {
 });
 
 describe("mockTurnAction", () => {
+  it("resumes only the owned session for the selected stable question id", async () => {
+    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
+    expect(await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION })).toMatchObject({ session: started.session });
+    expect(await resumeMockAction({ sessionId: started.sessionId!, questionId: "custom:another" })).toMatchObject({ error: expect.stringMatching(/could not be found/) });
+    await db.from("interview_mock_sessions").update({ user_id: "another-user" }).eq("id", started.sessionId!);
+    expect(await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION })).toMatchObject({ error: expect.stringMatching(/could not be found/) });
+    expect(stream).not.toHaveBeenCalled();
+  });
+
+  it("does not apply an already-saved answer again when retrying after a lost response", async () => {
+    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
+    const input = { sessionId: started.sessionId!, answer: "We sorted it out.", turns: started.session!.turns.length };
+    const first = await mockTurnAction(input);
+    const retry = await mockTurnAction(input);
+    expect(retry.session).toEqual(first.session);
+    expect(stream).toHaveBeenCalledTimes(1);
+  });
+
   it("logs the gateway's prompt and output tokens for the follow-up", async () => {
     const model = "openai/interviewer";
     vi.stubEnv("AI_GATEWAY_INTERVIEWER_MODEL", model);

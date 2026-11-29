@@ -15,6 +15,7 @@ import { ModelAnswerPanel } from "./model-answer-panel";
 import { SOURCE_LABEL, type ModelAnswer } from "@/lib/interview/model-answer";
 import type { RolePlay } from "@/lib/interview/role-play";
 import ui from "../ui.module.css";
+import styles from "./workspace.module.css";
 
 const MockInterview = dynamic(() => import("./mock-interview").then((mod) => mod.MockInterview));
 const RolePlayPanel = dynamic(() => import("./role-play-panel").then((mod) => mod.RolePlayPanel));
@@ -82,6 +83,14 @@ export function BehaviouralView({
 }) {
   const params = useSearchParams();
   const detailRef = useRef<HTMLElement>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const listScroll = useRef(0);
+  const selectedParam = params.get("q");
+  useEffect(() => {
+    if (!matchMedia("(max-width: 720px)").matches) return;
+    window.scrollTo(0, selectedParam ? 0 : listScroll.current);
+  }, [selectedParam]);
 
   const byQuestion = new Map(answers.map((a) => [a.questionId, a]));
   const modelAnswerFor = new Map(modelAnswers.map((m) => [m.questionId, m]));
@@ -123,6 +132,7 @@ export function BehaviouralView({
     href({ q, mine: scope.kind === "mine", company: scope.kind === "company" ? scope.slug : undefined });
 
   const show = (url: string) => {
+    if (!params.get("q")) listScroll.current = window.scrollY;
     window.history.pushState(null, "", url);
     const top = detailRef.current?.getBoundingClientRect().top ?? 0;
     if (top < 0) detailRef.current?.scrollIntoView({ block: "start" });
@@ -145,10 +155,12 @@ export function BehaviouralView({
   const listGroups: QuestionGroup[] =
     scope.kind === "general" ? groups : scope.kind === "company" ? competencyGroups : [{ id: questions[0]?.group ?? "", label: "" }];
   const inGroup = (q: ViewQuestion, g: QuestionGroup) => (scope.kind === "company" ? competencyKey(q.competency) === g.id : q.group === g.id);
+  const visible = questions.filter((q) => (!search.trim() || `${q.text} ${q.competency}`.toLowerCase().includes(search.trim().toLowerCase())) && (filter !== "notes" || hasText(byQuestion.get(q.id))) && (filter !== "new" || !bestScore.has(q.id)));
+  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => show(questionHref(selected.id))} context={lockedCompany ? company[0]?.company ?? "" : "General practice"} /></div>;
 
   return (
-    <div className={ui.split}>
-      <aside className={ui.qside} aria-label="Questions">
+    <div className={styles.questions} data-detail={Boolean(params.get("q"))}>
+      <aside className={styles.sidebar} aria-label="Questions">
         {!lockedCompany && (
           <div className={ui.qsideHead}>
             <nav className={ui.segmented} aria-label="Which questions">
@@ -164,23 +176,11 @@ export function BehaviouralView({
           </div>
         )}
 
-        {questions.length > 0 && (
-          <div className={ui.progress}>
-            <div className={ui.meter} aria-hidden="true">
-              <i
-                style={
-                  {
-                    "--w": `${(practised / questions.length) * 100}%`,
-                  } as React.CSSProperties
-                }
-              />
-            </div>
-            <p>
-              <b>{practised}</b> of {questions.length} practised · {written} with
-              notes
-            </p>
-          </div>
-        )}
+        <b>Questions <span className={ui.sectionMeta}>{questions.length}</span></b>
+        <input type="search" className={ui.input} aria-label="Find a question" placeholder="Find a question" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className={styles.filters} aria-label="Filter questions">{[["all", "All"], ["new", "Not practised"], ["notes", "With notes"]].map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
+        <p className={ui.sub}>{practised} practised · {written} with notes</p>
+        {!visible.length && questions.length > 0 && <p className={ui.sub}>No matching questions. <button type="button" className={ui.textBtn} onClick={() => { setSearch(""); setFilter("all"); }}>Clear filters</button></p>}
 
         <div className={ui.qlist}>
           {scope.kind === "mine" && !questions.length && (
@@ -191,7 +191,7 @@ export function BehaviouralView({
             </p>
           )}
           {listGroups.map((group) => {
-            const qs = questions.filter((q) => inGroup(q, group));
+            const qs = visible.filter((q) => inGroup(q, group));
             if (!qs.length) return null;
             return (
               <div key={group.id} className={ui.qgroup}>
@@ -210,7 +210,7 @@ export function BehaviouralView({
                       <a
                         href={url}
                         onClick={(e) => go(e, url)}
-                        className={ui.qitem}
+                        className={styles.questionLink}
                         aria-current={
                           q.id === selected?.id ? "true" : undefined
                         }
@@ -232,6 +232,7 @@ export function BehaviouralView({
                             {outOfFive(best)}
                           </span>
                         )}
+                        <small>{state === "practised" ? "Practised" : state === "notes" ? "Notes written" : "Not started"}</small>
                       </a>
                     </div>
                   );
@@ -246,15 +247,19 @@ export function BehaviouralView({
           their own state ("Saved.", follow-ups, an open editor), and none of it may carry
           over to the next question when the switch happens in the browser. */}
       {selected && (
-        <section className={ui.qdetail} ref={detailRef} key={selected.id}>
-          <div className={ui.qhead}>
+        <section className={styles.detail} ref={detailRef} key={selected.id}>
+          <a className={styles.back} href={href({ mine: scope.kind === "mine" })} onClick={(e) => go(e, href({ mine: scope.kind === "mine" }))}>← Back to questions{lockedCompany ? ` · ${selected.company}` : ""}</a>
+          <div className={styles.questionHead}>
+            <div><p className={ui.sub}>{selected.competency}</p>
             <h2>{selected.text}</h2>
+            </div>
+            <a className={ui.btn} href={`${questionHref(selected.id)}&mock=1`} onClick={(e) => go(e, `${questionHref(selected.id)}&mock=1`)}>Practise question</a>
             {scope.kind === "mine" && (
               <RemoveQuestion questionId={selected.id} onRemoved={() => show(href({ mine: true }))} />
             )}
           </div>
 
-          <QuestionAids
+          <QuestionWorkspace
             key={selected.id}
             questionId={selected.id}
             lookFor={selected.lookFor}
@@ -263,28 +268,9 @@ export function BehaviouralView({
             cvBacked={cvBacked}
             answer={modelAnswerFor.get(selected.id) ?? null}
             rolePlay={rolePlayFor.get(selected.id) ?? null}
+            questionText={selected.text}
+            current={current}
           />
-
-          <MockInterview questionId={selected.id} questionText={selected.text} turn={turn} />
-
-          <NotesDisclosure openFirst={!modelAnswerFor.has(selected.id)}>
-            <summary>
-              Your notes
-              {hasText(current) && <span className={ui.sectionMeta}>Saved</span>}
-            </summary>
-            <AnswerEditor
-              questionId={selected.id}
-              questionText={selected.text}
-              initial={{
-                mode: current?.mode ?? "free",
-                body: current?.body ?? "",
-                situation: current?.situation ?? "",
-                task: current?.task ?? "",
-                action: current?.action ?? "",
-                result: current?.result ?? "",
-              }}
-            />
-          </NotesDisclosure>
 
           {history.length > 0 && (
             <details className={ui.reveal}>
@@ -342,7 +328,7 @@ export function BehaviouralView({
  * What good looks like and the model answer: one row of pill toggles under the question, so
  * both read as things to open (Parag, 2026-11-19), with whichever is open shown right below.
  */
-function QuestionAids({
+function QuestionWorkspace({
   questionId,
   lookFor,
   round,
@@ -350,6 +336,8 @@ function QuestionAids({
   cvBacked,
   answer,
   rolePlay,
+  questionText,
+  current,
 }: {
   questionId: string;
   lookFor: string;
@@ -358,61 +346,35 @@ function QuestionAids({
   cvBacked: boolean;
   answer: ModelAnswer | null;
   rolePlay: RolePlay | null;
+  questionText: string;
+  current: Answer | undefined;
 }) {
-  const [open, setOpen] = useState<{ look: boolean; model: boolean; play: boolean }>({ look: false, model: false, play: false });
-  const toggle = (k: "look" | "model" | "play") => setOpen((o) => ({ ...o, [k]: !o[k] }));
-  const lookId = `look-${questionId}`;
-  const modelId = `model-${questionId}`;
-  const playId = `play-${questionId}`;
+  const [tab, setTab] = useState("answer");
   return (
     <>
-      <div className={ui.aidRow}>
-        <button type="button" className={ui.aidBtn} aria-expanded={open.look} aria-controls={lookId} onClick={() => toggle("look")}>
-          What good looks like
-          {cvBacked && <span className={ui.sectionMeta}>· your CV has evidence</span>}
-          <span className={ui.aidChevron} aria-hidden="true">
-            ›
-          </span>
-        </button>
-        <button type="button" className={ui.aidBtn} aria-expanded={open.model} aria-controls={modelId} onClick={() => toggle("model")}>
-          Model answer
-          <span className={ui.sectionMeta}>· {answer ? SOURCE_LABEL[answer.source] : "none yet"}</span>
-          <span className={ui.aidChevron} aria-hidden="true">
-            ›
-          </span>
-        </button>
-        <button type="button" className={ui.aidBtn} aria-expanded={open.play} aria-controls={playId} onClick={() => toggle("play")}>
-          Role-play
-          <span className={ui.sectionMeta}>· {rolePlay ? "ready" : answer ? "build it" : "needs a model answer"}</span>
-          <span className={ui.aidChevron} aria-hidden="true">
-            ›
-          </span>
-        </button>
-      </div>
-      {open.look && (
-        <div className={ui.aidPanel} id={lookId}>
-          <h3>What good looks like</h3>
+      <nav className={styles.tabs} aria-label="Question material" data-material={tab}>{[["answer", "Your answer"], ["model", "Model answer"], ["play", "Role-play"]].map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
+      <div hidden={tab !== "answer"}>
+        <details className={styles.rubric}>
+          <summary>What a strong answer covers</summary>
           <p>{lookFor}</p>
+          {cvBacked && <p className={ui.sub}>Your CV has evidence for this competency.</p>}
           {round && <p className={ui.sub}>Round: {round}</p>}
           {context && (
             <p className={ui.sub}>
               {context.label}: {context.text}
             </p>
           )}
-        </div>
-      )}
-      {open.model && (
-        <div className={ui.aidPanel} id={modelId}>
-          <h3>Model answer</h3>
+        </details>
+        <AnswerEditor questionId={questionId} questionText={questionText} initial={{ mode: current?.mode ?? "free", body: current?.body ?? "", situation: current?.situation ?? "", task: current?.task ?? "", action: current?.action ?? "", result: current?.result ?? "" }} />
+      </div>
+      <div hidden={tab !== "model"}>
+          <p className={ui.sub}>{answer ? SOURCE_LABEL[answer.source] : "No model answer yet"}</p>
           <ModelAnswerPanel questionId={questionId} answer={answer} />
-        </div>
-      )}
-      {open.play && (
-        <div className={ui.aidPanel} id={playId}>
-          <h3>Role-play</h3>
-          <RolePlayPanel questionId={questionId} initial={rolePlay} modelAnswer={answer?.text ?? null} />
-        </div>
-      )}
+      </div>
+      <div hidden={tab !== "play"}>
+        <p className={ui.sub}>Example exchange · not a live interview</p>
+        {tab === "play" && <RolePlayPanel questionId={questionId} initial={rolePlay} modelAnswer={answer?.text ?? null} />}
+      </div>
     </>
   );
 }
