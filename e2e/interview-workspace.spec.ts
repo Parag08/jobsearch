@@ -570,3 +570,99 @@ test("hands-free completion saves the current duration rather than the microphon
   await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
   await expect(page.getByText(/^2 of 2 topics · 0:4[2-9]$/)).toBeVisible();
 });
+
+test("starting a full mock while changing company cannot open the previous company", async ({ demo: page }) => {
+  await page.goto("/app/interview?prep=kestrel-ai");
+  const company = page.getByRole("combobox", { name: "Preparing for" });
+  const name = { name: "Start mock interview", exact: true };
+  const start = page.getByRole("link", name).or(page.getByRole("button", name));
+  await expect(company).toHaveValue("kestrel-ai");
+  await expect(start).toBeEnabled();
+
+  const orchardPreparation = (url: URL) => url.pathname === "/app/interview" && url.searchParams.get("prep") === "orchard-commerce" && !url.searchParams.has("full");
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(orchardPreparation, async (route) => {
+    await pending;
+    await route.continue();
+  });
+
+  try {
+    const requested = page.waitForRequest((request) => orchardPreparation(new URL(request.url())));
+    await company.selectOption({ label: "Orchard Commerce" });
+    await requested;
+    if (!(await start.isVisible()) || !(await start.isEnabled())) {
+      release();
+      await expect(company).toHaveValue("orchard-commerce");
+    }
+    await start.click();
+    const setup = page.getByRole("dialog", { name: "Mock setup" });
+    await expect(setup, "Mock setup must belong to the selected company").toContainText("Orchard Commerce");
+  } finally {
+    release();
+  }
+});
+
+async function beginTimedQuickMock(page: Page, followUps: string) {
+  await page.clock.install();
+  await page.goto("/app/interview?prep=kestrel-ai");
+  await questionLinks(page).filter({ hasText: "Your background" }).click();
+  await page.getByRole("link", { name: "Practise question" }).click();
+  const setup = page.getByRole("dialog", { name: "Practise question" });
+  await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  await setup.getByRole("combobox", { name: "Most follow-up questions" }).selectOption(followUps);
+  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
+  await page.clock.fastForward(27_000);
+  const clock = page.getByText(/^Single-question mock · \d+:\d{2}$/);
+  await expect(clock).not.toHaveText("Single-question mock · 0:00");
+  return clock;
+}
+
+test("resuming an ended unscored quick mock restores its elapsed time", async ({ demo: page }) => {
+  const clock = await beginTimedQuickMock(page, "1");
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I only started this thought.");
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  const notice = page.getByText(/There wasn't enough said to give feedback/);
+  await expect(notice).toBeVisible();
+  const elapsed = await clock.innerText();
+  await page.getByRole("button", { name: "Back to prepare", exact: true }).click();
+  await page.reload();
+  await page.getByRole("link", { name: "Practise question" }).click();
+  await page.getByRole("button", { name: "Resume interview", exact: true }).click();
+  await expect(notice).toBeVisible();
+  await expect(clock, "Resumed quick mock retains the original elapsed time").toHaveText(elapsed);
+});
+
+test("history review of a scored quick mock shows its duration", async ({ demo: page }) => {
+  const clock = await beginTimedQuickMock(page, "0");
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(
+    "I moved from operations to product after leading a customer research pilot. I mapped the team's hand-offs and tracked how quickly customers received help.",
+  );
+  await page.getByRole("button", { name: "Send answer", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Back to prepare", exact: true })).toBeVisible();
+  const elapsed = (await clock.innerText()).split(" · ")[1];
+  const [minutes, seconds] = elapsed.split(":").map(Number);
+  const duration = new RegExp(`\\b(?:${elapsed}|${minutes * 60 + seconds}\\s*(?:s|sec(?:ond)?s?))\\b`, "i");
+  await page.getByRole("button", { name: "Back to prepare", exact: true }).click();
+  await page.getByRole("link", { name: "Past sessions", exact: true }).click();
+  const history = page.getByRole("region", { name: "Past sessions" });
+  const review = history.locator("details").filter({ has: page.getByText("Review question", { exact: true }) });
+  await review.getByText("Review question", { exact: true }).click();
+  await expect(review, "Reviewed quick mock shows the duration from its live debrief").toContainText(duration, { useInnerText: true });
+});
+
+test("a stale question bookmark cannot silently show another question under the missing ID", async ({ demo: page }) => {
+  const staleId = "missing-demo-question";
+  await page.goto(`/app/interview?prep=general&q=${staleId}`);
+  const notice = page.getByText(/question (?:was )?not found|question (?:is )?no longer available|unknown question/i);
+  const selected = questionLinks(page).and(page.locator('[aria-current="true"]'));
+  await expect.poll(async () => {
+    if (await notice.first().isVisible()) return "consistent";
+    const requestedId = new URL(page.url()).searchParams.get("q");
+    const href = await selected.count() ? await selected.getAttribute("href") : null;
+    const shownId = href ? new URL(href, page.url()).searchParams.get("q") : null;
+    return shownId && requestedId !== staleId && requestedId === shownId ? "consistent" : { requestedId, shownId };
+  }, { message: "A missing question bookmark shows a notice or updates the URL to the displayed question" }).toBe("consistent");
+});
