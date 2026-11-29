@@ -293,6 +293,14 @@ export function MockInterview({ questionId, questionText, turn, context = "Gener
     }, ms);
   }
 
+  function editAnswer(value: string) {
+    // The visible text, including any correction, becomes the sole draft.
+    stopListening();
+    setTyping(true);
+    draftRef.current = value;
+    setDraft(value);
+  }
+
   function startListening() {
     const Ctor = recognitionCtor();
     if (!Ctor || listeningRef.current) return;
