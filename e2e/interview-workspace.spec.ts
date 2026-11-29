@@ -113,6 +113,21 @@ test("a company with two applications requires an explicit role selection", asyn
     await expect.soft(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(questionLinks(page).first()).toBeVisible();
   }
+  await questionLinks(page).filter({ hasText: "Why this role" }).click();
+  const otherRolePrompt = await page.getByRole("heading", { name: /Why the .* role at Orchard Commerce/ }).innerText();
+  await page.getByRole("link", { name: "Practise question" }).click();
+  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
+  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I led an onboarding pilot after interviewing customers about the hand-offs. I chose a shared queue with support and tracked how quickly customers received help through the new process.");
+  await page.getByRole("button", { name: "Send answer", exact: true }).click();
+  await page.getByRole("button", { name: "Back to prepare" }).click();
+  await page.getByRole("combobox", { name: "Role", exact: true }).selectOption({ label: "Strategy and Growth Manager" });
+  await page.getByRole("link", { name: "Past sessions", exact: true }).click();
+  const history = page.getByRole("region", { name: "Past sessions" });
+  await expect(history.getByText(/Shared company practice.*role not recorded/)).toBeVisible();
+  await expect(history.getByText(otherRolePrompt, { exact: true })).toHaveCount(0);
+  await expect(history.getByText(/Why the .* role at Orchard Commerce/)).toHaveCount(0);
 });
 
 test("a searched question keeps written notes separate from its reference and rebuilt role-play", async ({ demo: page }) => {
