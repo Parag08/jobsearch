@@ -208,14 +208,17 @@ export async function finishFullAction(input: { sessionId: string; answer?: stri
   const stored = await getFullSession(w.db, w.userId, input.sessionId);
   if (!stored) return { error: "That interview could not be found." };
   let s = parseFullSession(stored.session);
-  const durationSeconds = typeof input.durationSeconds === "number" && Number.isFinite(input.durationSeconds)
+  const savedDetails = s.status === "done" ? stored.reportDetails : null;
+  const durationSeconds = savedDetails?.durationSeconds ?? (typeof input.durationSeconds === "number" && Number.isFinite(input.durationSeconds)
     ? Math.max(0, Math.min(604800, Math.floor(input.durationSeconds)))
-    : stored.reportDetails?.durationSeconds;
-  const voice = parseVoiceSummary(input.voice) ?? stored.reportDetails?.voice ?? null;
+    : stored.reportDetails?.durationSeconds);
+  const voice = savedDetails ? savedDetails.voice ?? null : parseVoiceSummary(input.voice);
   if (s.status === "running") {
     s = closeFull(s, input.answer ?? null, new Date().toISOString());
-    await saveFullSession(w.db, w.userId, stored.id, { ...s, reportDetails: { durationSeconds, voice } });
   }
+  // Snapshot even when the final turn already closed the session. A failed scoring call must
+  // not let a later retry's partial client-side measurements replace the completed interview.
+  await saveFullSession(w.db, w.userId, stored.id, { ...s, reportDetails: { ...stored.reportDetails, durationSeconds, voice } });
   if (!canScoreFull(s)) return { error: "There is not enough to give feedback on yet - answer a question first.", sessionId: stored.id, session: s };
   if (!aiReady(w)) return { error: NO_AI, sessionId: stored.id, session: s };
 
