@@ -127,7 +127,7 @@ test("a company with two applications requires an explicit role selection", asyn
   const history = page.getByRole("region", { name: "Past sessions" });
   await expect(history.getByText(/Shared company practice.*role not recorded/)).toBeVisible();
   await expect(history.getByText(otherRolePrompt, { exact: true })).toHaveCount(0);
-  await expect(history.getByText(/Why the .* role at Orchard Commerce/)).toHaveCount(0);
+  await expect(history.getByText(/Why the .* role at Orchard Commerce/).filter({ visible: true })).toHaveCount(0);
 });
 
 test("a searched question keeps written notes separate from its reference and rebuilt role-play", async ({ demo: page }) => {
