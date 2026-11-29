@@ -15,6 +15,8 @@ const discover = { jsonrpc: "2.0", id: 1, method: "server/discover", params: { _
 const request = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("http://localhost/api/mcp", { method: "POST", body: JSON.stringify(body), headers });
 const discoverHeaders = { "Mcp-Protocol-Version": version, "Mcp-Method": "server/discover" };
+const modernRequest = (method: string, params: Record<string, unknown> = {}) =>
+  request({ ...discover, method, params: { ...params, _meta: meta } }, { ...discoverHeaders, "Mcp-Method": method });
 
 beforeEach(() => {
   vi.mocked(getAgentWorkspace).mockResolvedValue({
@@ -36,6 +38,47 @@ describe("Skills over Streamable HTTP", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Mcp-Session-Id")).toBeNull();
     expect(await res.json()).toMatchObject({ id: 1, result: { capabilities: { extensions: { "io.modelcontextprotocol/skills": {} } } } });
+  });
+
+  it("lists ordinary resources and preserves read-only tool schemas without a client extension", async () => {
+    const resources = await POST(modernRequest("resources/list"));
+    expect(resources.status).toBe(200);
+    expect(await resources.json()).toMatchObject({
+      id: 1,
+      result: {
+        resultType: "complete",
+        resources: ["record-application-event", "prepare-interview-round", "weekly-pipeline-review"].map((name) => ({
+          name,
+          uri: `skill://${name}/SKILL.md`,
+          mimeType: "text/markdown",
+        })),
+      },
+    });
+
+    const legacy = await POST(request({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    const modern = await POST(modernRequest("tools/list"));
+    expect(legacy.status).toBe(200);
+    expect(modern.status).toBe(200);
+    const { result: { tools } } = await legacy.json();
+    expect(tools).toContainEqual(expect.objectContaining({ name: "list_applications", inputSchema: expect.any(Object) }));
+    expect(tools.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint === true)).toBe(true);
+    const reply = await modern.json();
+    expect(reply).toMatchObject({ id: 1, result: { resultType: "complete" } });
+    expect(reply.result.tools).toEqual(tools);
+  });
+
+  it("returns an empty unpaginated resource template catalog", async () => {
+    const res = await POST(modernRequest("resources/templates/list"));
+    expect(res.status).toBe(200);
+    const { result } = await res.json();
+    expect(result).toMatchObject({ resultType: "complete", resourceTemplates: [] });
+    expect(result).not.toHaveProperty("nextCursor");
+  });
+
+  it.each(["skills/list", "resources/list", "resources/templates/list"])("rejects unsupported cursors for %s", async (method) => {
+    const res = await POST(modernRequest(method, { cursor: "next-page" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ id: 1, error: { code: -32602 } });
   });
 
   it("rejects browser-origin modern requests", async () => {
