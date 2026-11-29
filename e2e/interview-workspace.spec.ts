@@ -90,6 +90,114 @@ test("Back protects an answer without the Navigation API", async ({ demo: page }
   await expect(page).toHaveURL(first);
 });
 
+test("a company with two applications requires an explicit role selection", async ({ demo: page }) => {
+  await appLink(page, "Today").click();
+  await page.getByRole("button", { name: "Pick role Product Manager, Growth", exact: true }).click();
+  await page.getByRole("button", { name: "Prepare 1 kit", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/applications\//);
+  await appLink(page, "Interview").click();
+
+  const company = page.getByRole("combobox", { name: "Preparing for" });
+  await company.selectOption({ label: "Orchard Commerce" });
+  const role = page.getByRole("combobox", { name: "Role", exact: true });
+  await expect(role).toHaveValue("");
+  await expect(page.getByText("Choose a role to see its questions and saved sessions.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Question material" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Start mock interview" })).toBeHidden();
+
+  for (const title of ["Strategy and Growth Manager", "Product Manager, Growth"]) {
+    await role.selectOption({ label: title });
+    await expect(role.locator("option:checked")).toHaveText(title);
+    await expect(page).toHaveURL(/[?&]application=.+/);
+    await expect(page.getByText("Choose a role to see its questions and saved sessions.")).toBeHidden();
+    await expect.soft(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
+});
+
+test("a searched question keeps written notes separate from its reference and rebuilt role-play", async ({ demo: page }) => {
+  await appLink(page, "Interview").click();
+  await page.getByRole("combobox", { name: "Preparing for" }).selectOption({ label: "Kestrel AI" });
+  const search = page.getByRole("searchbox", { name: "Find a question" });
+  await search.fill("product decision");
+  const links = questionLinks(page);
+  await expect(links).toHaveCount(1);
+  await expect(links).toContainText("A product you shipped");
+  await links.click();
+  await expect(page.getByRole("heading", { name: "Tell me about a product decision you made that you are proud of." })).toBeVisible();
+
+  const material = page.getByRole("navigation", { name: "Question material" });
+  const open = (name: string) => material.getByRole("button", { name, exact: true }).click();
+  const notes = "My notes: I owned the pilot and interviewed customers about the hand-offs.";
+  const written = page.getByRole("textbox", { name: "Your answer", exact: true });
+  await written.fill(notes);
+  await page.getByRole("button", { name: "Save answer", exact: true }).click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+
+  await open("Model answer");
+  await expect(page.getByText("Prepared by your agent from your evidence")).toBeVisible();
+  await expect(page.getByRole("blockquote", { name: "Model answer" })).toContainText("At Quillpay refunds took nine days");
+  await open("Role-play");
+  await expect(page.getByText("Example exchange · not a live interview")).toBeVisible();
+  await page.getByRole("button", { name: "Build the role-play" }).click();
+  const exchange = page.getByRole("list", { name: "Role-play" });
+  await expect(exchange.getByText(/At Quillpay refunds took nine days/)).toBeVisible();
+
+  await open("Model answer");
+  const revised = "I piloted a shared queue with the support team. I reviewed the customer hand-offs each week.";
+  await page.getByRole("button", { name: "Edit model answer" }).click();
+  await page.getByRole("textbox", { name: "Model answer", exact: true }).fill(revised);
+  await page.getByRole("button", { name: "Save model answer" }).click();
+  await expect(page.getByText("Written by you", { exact: true })).toBeVisible();
+  await expect(page.getByRole("blockquote", { name: "Model answer" })).toHaveText(revised);
+
+  await open("Role-play");
+  const stale = page.getByText("Your model answer has changed since this was built. Rebuild to match it.");
+  await expect(stale).toBeVisible();
+  await expect(exchange.getByText(/At Quillpay refunds took nine days/)).toBeVisible();
+  await page.getByRole("button", { name: "Rebuild", exact: true }).click();
+  await expect(stale).toBeHidden();
+  await expect(exchange.getByText("I piloted a shared queue with the support team.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(written).toHaveValue(notes);
+  await open("Role-play");
+  await expect(exchange.getByText("I piloted a shared queue with the support team.", { exact: true })).toBeVisible();
+});
+
+test("past sessions keeps a company's question practice out of other preparation contexts", async ({ demo: page }) => {
+  await appLink(page, "Interview").click();
+  const company = page.getByRole("combobox", { name: "Preparing for" });
+  await company.selectOption({ label: "Kestrel AI" });
+  await questionLinks(page).filter({ hasText: "Your background" }).click();
+  const prompt = "Walk me through your background.";
+  await expect(page.getByRole("heading", { name: prompt, exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Practise question" }).click();
+  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
+  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
+  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  const response = "I moved from operations to product after leading a customer research pilot. I mapped the team's hand-offs and tracked how quickly customers received help.";
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(response);
+  await page.getByRole("button", { name: "Send answer", exact: true }).click();
+  await page.getByRole("button", { name: "Back to prepare" }).click();
+
+  const past = page.getByRole("link", { name: "Past sessions", exact: true });
+  const history = page.getByRole("region", { name: "Past sessions" });
+  await past.click();
+  const session = history.getByRole("article").filter({ hasText: prompt });
+  await expect(session).toHaveCount(1);
+  await session.getByText(prompt, { exact: true }).click();
+  await session.getByText("Transcript", { exact: true }).click();
+  await expect(session.getByText(response, { exact: false })).toBeVisible();
+
+  for (const label of ["Orchard Commerce", "General practice", "Kestrel AI"]) {
+    await company.selectOption({ label });
+    await expect(past).not.toHaveAttribute("aria-current", "page");
+    await past.click();
+    await expect(past).toHaveAttribute("aria-current", "page");
+    await expect(history).toBeVisible();
+    await expect(session).toHaveCount(label === "Kestrel AI" ? 1 : 0);
+  }
+});
+
 test("mobile questions use list then detail without horizontal overflow", async ({ demo: page }, testInfo) => {
   await preparation(page);
   await page.setViewportSize({ width: 390, height: 844 });
