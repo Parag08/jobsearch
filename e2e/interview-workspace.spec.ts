@@ -111,6 +111,7 @@ test("a company with two applications requires an explicit role selection", asyn
     await expect(page).toHaveURL(/[?&]application=.+/);
     await expect(page.getByText("Choose a role to see its questions and saved sessions.")).toBeHidden();
     await expect.soft(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await expect(questionLinks(page).first()).toBeVisible();
   }
 });
 
@@ -503,7 +504,7 @@ test("a saved full mock report restores the live elapsed time and filler feedbac
   await page.getByRole("link", { name: "Review session", exact: true }).click();
   await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
   await expect.soft(progress, "reopened report preserves elapsed time").toHaveText(liveProgress);
-  await expect(fillers, "reopened report preserves Fillers and delivery").toHaveText(liveSummary);
+  await expect(fillers, "reopened report preserves Fillers and delivery").toHaveText(liveSummary, { useInnerText: true });
   await fillers.click();
-  await expect(breakdown).toHaveText(liveBreakdown);
+  await expect(breakdown).toHaveText(liveBreakdown, { useInnerText: true });
 });

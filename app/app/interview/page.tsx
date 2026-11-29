@@ -105,8 +105,9 @@ export default async function Interview({ searchParams }: { searchParams: Promis
     params.view === "history" && !ambiguous ? listFullSessions(db, userId, application?.id ?? null) : Promise.resolve([]),
   ]);
   const bullets = projects.flatMap((p) => p.bullets);
+  const preparedQuestions = application ? roleQuestions(storedRoleQs.filter((q) => q.applicationId === application.id), [application]) : [];
   const scopedQuestions = application
-    ? [...roleQuestions(storedRoleQs.filter((q) => q.applicationId === application.id), [application]), ...questionsForCompany([application], companyTemplates).filter((q) => roles.length === 1 || q.id === params.q)]
+    ? [...preparedQuestions, ...questionsForCompany([application], companyTemplates).filter((q) => roles.length === 1 || preparedQuestions.length === 0 || q.id === params.q)]
     : ambiguous ? [] : companyQs.filter((q) => q.company && companySlug(q.company) === prep);
   const card = entry ? fullCards.find((c) => c.applicationId === application?.id) ?? null : generalCard;
   const base = { prep, ...(application ? { application: application.id } : {}) };
@@ -115,7 +116,7 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   return (
     <div className={styles.workspace}>
       {params.full !== "1" && <PreparationHeader entries={entries} prep={prep} roles={roles} applicationId={application?.id ?? null} />}
-      {params.full !== "1" && roles.length > 1 && params.q?.startsWith("company:") && <p className={ui.sub}>Company-question notes are shared across this company’s roles. Your selected role still determines the mock interview plan.</p>}
+      {params.full !== "1" && roles.length > 1 && scopedQuestions.some((q) => q.id.startsWith("company:")) && <p className={ui.sub}>Company-question notes are shared across this company’s roles. Questions and mock interviews use your selected role; prepared interview-round questions keep separate answers.</p>}
 
       {ambiguous ? <p className={ui.sub}>Choose a role to see its questions and saved sessions.</p> : params.view === "history" ? (
         <PastSessions fullSessions={fullHistory} attempts={attempts} questions={entry ? scopedQuestions : [...questionBank.questions, ...customQs]} base={base} />
