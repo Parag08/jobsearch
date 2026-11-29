@@ -25,7 +25,7 @@ import styles from "./workspace.module.css";
 import { Dialog } from "./dialog";
 import { interviewRequest } from "./request";
 import { InterviewAvatar } from "./interview-avatar";
-import { resumeMockAction, saveMockProgressAction } from "../actions";
+import { resumeMockAction } from "../actions";
 
 /**
  * A behavioural mock interview that feels like a call: an AI interviewer (a Three.js agent)
@@ -247,6 +247,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setFeedback(null);
     setCaption(null);
     setStartedAt(null);
+    clockRef.current = 0;
     setClock(0);
   }
 
@@ -701,20 +702,24 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setStartedAt(Date.now() - clockRef.current * 1000);
     setEndedEarly(r.session.status === "done" && !canScore(r.session));
     if (r.session.status === "running") {
-      try { setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? ""); } catch { /* storage unavailable */ }
+      try {
+        const localClock = Number(sessionStorage.getItem(`interview:clock:${savedId}`));
+        if (Number.isFinite(localClock) && localClock >= 0 && localClock <= 604800) {
+          clockRef.current = Math.max(clockRef.current, localClock);
+          setClock(clockRef.current);
+          setStartedAt(Date.now() - clockRef.current * 1000);
+        }
+        setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? "");
+      } catch { /* storage unavailable */ }
     }
   }
-  async function saveAndLeave() {
+  function saveAndLeave() {
     try {
-      if (sessionIdRef.current) sessionStorage.setItem(`interview:draft:${sessionIdRef.current}`, `${draftRef.current} ${interimRef.current}`.trim());
+      if (sessionIdRef.current) {
+        sessionStorage.setItem(`interview:draft:${sessionIdRef.current}`, `${draftRef.current} ${interimRef.current}`.trim());
+        sessionStorage.setItem(`interview:clock:${sessionIdRef.current}`, String(clockRef.current));
+      }
     } catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
-    const id = sessionIdRef.current;
-    if (id) {
-      setBusy("turn");
-      const r = await interviewRequest(saveMockProgressAction({ sessionId: id, durationSeconds: clockRef.current }));
-      setBusy(null);
-      if (r.error) return setError(r.error);
-    }
     stopListening(); stopSpeaking(); onClose();
   }
 

@@ -672,14 +672,6 @@ function mockDuration(session: MockSession, measured: unknown): number | undefin
     : session.durationSeconds;
 }
 
-export async function saveMockProgressAction(input: { sessionId: string; durationSeconds: number }): Promise<{ error?: string }> {
-  const { db, userId } = await ws();
-  const session = await loadMock(db, userId, input.sessionId);
-  if (!session) return { error: LOST };
-  if (session.status === "running") await saveMockSession(db, userId, input.sessionId, { ...session, durationSeconds: mockDuration(session, input.durationSeconds) }, new Date().toISOString());
-  return {};
-}
-
 /** Resume the owned, server-side copy; never accept a session supplied by the browser. */
 export async function resumeMockAction(input: { sessionId: string; questionId: string; applicationId?: string }): Promise<MockTurnResult> {
   const { db, userId } = await ws();

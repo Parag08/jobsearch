@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("redirect"
 let db = new FakeDb();
 vi.mock("@/lib/db", () => ({ getWorkspace: async () => ({ db, userId: "u1", mode: "live", email: null, files: null, cannedAi: false }) }));
 
-const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction, endMockAction, saveMockProgressAction } = await import("../../app/app/actions");
+const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction, endMockAction } = await import("../../app/app/actions");
 const QUESTION = "custom:q1";
 
 beforeEach(() => {
@@ -28,15 +28,6 @@ beforeEach(() => {
 });
 
 describe("mockTurnAction", () => {
-  it("checkpoints only owned running time and never moves elapsed time backwards", async () => {
-    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
-    const sessionId = started.sessionId!;
-    await saveMockProgressAction({ sessionId, durationSeconds: 27.8 });
-    await saveMockProgressAction({ sessionId, durationSeconds: 2 });
-    expect((await resumeMockAction({ sessionId, questionId: QUESTION })).session?.durationSeconds).toBe(27);
-    await db.from("interview_mock_sessions").update({ user_id: "another-user" }).eq("id", sessionId);
-    expect((await saveMockProgressAction({ sessionId, durationSeconds: 90 })).error).toBeTruthy();
-  });
   it("keeps a changed draft unsaved rather than silently dropping it during stale end", async () => {
     const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
     await mockTurnAction({ sessionId: started.sessionId!, answer: "We sorted it out.", turns: started.session!.turns.length });
