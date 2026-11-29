@@ -77,7 +77,7 @@ interface Settings {
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-export function MockInterview({ questionId, questionText, turn, context = "General practice", onClose = () => {} }: { questionId: string; questionText: string; turn: TurnSettings | null; context?: string; onClose?: () => void }) {
+export function MockInterview({ questionId, applicationId, questionText, turn, context = "General practice", onClose = () => {} }: { questionId: string; applicationId?: string; questionText: string; turn: TurnSettings | null; context?: string; onClose?: () => void }) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);

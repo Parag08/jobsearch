@@ -642,6 +642,7 @@ async function writtenAnswerFor(questionId: string): Promise<string> {
 /** Open a mock interview on one question. The question is asked from the bank - no model call. */
 export async function startMockAction(input: { questionId: string; applicationId?: string; tone: Tone; maxFollowUps: number }): Promise<MockTurnResult> {
   const { db, userId } = await ws();
+  if (input.applicationId && !(await getApplication(db, userId, input.applicationId))) return { error: "Unknown question." };
   const found = await findQuestion(db, userId, input.questionId, input.applicationId);
   if (!found) return { error: "Unknown question." };
   const { question } = found;
