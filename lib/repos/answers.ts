@@ -124,6 +124,7 @@ export async function saveAttempt(db: DbClient, userId: string, a: NewAttempt): 
         user_id: userId,
         question_id: a.questionId,
         transcript: a.transcript,
+        created_at: new Date().toISOString(),
         duration_seconds: a.durationSeconds,
         scores: a.scores,
         overall: a.overall,

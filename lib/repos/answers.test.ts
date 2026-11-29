@@ -71,6 +71,7 @@ describe("answers repo", () => {
     });
     const attempts = await listAttempts(db, "u1", "resilience-failure");
     expect(attempts).toHaveLength(2);
+    expect(attempts.every((a) => Number.isFinite(Date.parse(a.createdAt)))).toBe(true);
     expect(attempts.map((a) => a.overall).sort()).toEqual([3.8, 4.2]);
   });
 

@@ -13,7 +13,12 @@ export function PastSessions({ fullSessions, attempts, questions, base }: { full
   return <section className={styles.history} aria-label="Past sessions">
     <h2>Past sessions</h2>
     {!singles.length && !full.length && <p className={ui.sub}>No sessions yet. Practise a question or start a mock when you’re ready.</p>}
-    {full.map((h) => <article key={h.id}><div className={styles.roomHead}><b>Full mock · {(h.updatedAt || h.createdAt).slice(0, 10)}</b><span>{h.overall === null ? "Feedback unavailable" : `${outOfFive(h.overall)} / 5`}</span></div><p className={ui.sub}>{h.improvements[0] ?? "Your transcript is saved. Open the session to review it or retry feedback."}</p><Link className={ui.textBtn} href={`/app/interview?${new URLSearchParams({ ...base, full: "1", report: h.id })}`}>Review session</Link></article>)}
-    {singles.map((a) => <article key={a.id}><details><summary><span>Single question · {a.createdAt.slice(0, 10)}<p>{byId.get(a.questionId)}</p></span><span>{outOfFive(a.overall)} / 5 · Review</span></summary><p>{a.improvements[0] ?? "Review your answer and feedback."}</p><ScoreCard result={{ overall: a.overall, scores: a.scores, strengths: a.strengths, improvements: a.improvements, model: a.model }} /><details><summary>Transcript</summary><p style={{ whiteSpace: "pre-wrap" }}>{a.transcript}</p></details><Link href={`/app/interview?${new URLSearchParams({ ...base, q: a.questionId })}`}>Retry question</Link></details></article>)}
+    {full.map((h) => <article key={h.id}><div className={styles.roomHead}><b>Full mock · {(h.updatedAt || h.createdAt).slice(0, 10)}</b><span>{h.overall === null ? "Feedback unavailable" : outOfFive(h.overall)}</span></div><p className={ui.sub}>{h.improvements[0] ?? "Your transcript is saved. Open the session to review it or retry feedback."}</p><Link className={ui.textBtn} href={`/app/interview?${new URLSearchParams({ ...base, full: "1", report: h.id })}`}>Review session</Link></article>)}
+    {singles.map((a) => <article key={a.id}>
+      <div className={styles.roomHead}><b>Single question · {a.createdAt.slice(0, 10) || "Date unavailable"}</b><span>{outOfFive(a.overall)}</span></div>
+      <p>{byId.get(a.questionId)}</p>
+      <p className={ui.sub}>{a.improvements[0] ?? "Review your answer and feedback."}</p>
+      <details><summary>Review question</summary><ScoreCard result={{ overall: a.overall, scores: a.scores, strengths: a.strengths, improvements: a.improvements, model: a.model }} /><details><summary>Transcript</summary><p style={{ whiteSpace: "pre-wrap" }}>{a.transcript}</p></details><Link href={`/app/interview?${new URLSearchParams({ ...base, q: a.questionId })}`}>Retry question</Link></details>
+    </article>)}
   </section>;
 }
