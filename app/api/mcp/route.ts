@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { envFor } from "@/lib/services/settings";
 import { getAgentWorkspace } from "@/lib/db/agent";
 import { capReads, handleBody, MAX_READS_PER_REQUEST } from "@/lib/mcp/server";
+import { statelessStatus, usesStatelessHttp, validateStatelessHeaders } from "@/lib/mcp/http";
 import { createLlm, withLedger } from "@/lib/adapters/llm-factory";
 import { customQuestionMaxCharsFromEnv } from "@/lib/interview/custom-questions";
 import { logTokens } from "@/lib/repos/token-ledger";
@@ -49,6 +50,14 @@ export async function POST(request: Request): Promise<Response> {
     return rpcError(400, -32700, "Parse error");
   }
 
+  const stateless = usesStatelessHttp(body, request.headers);
+  if (stateless) {
+    // This bearer-only endpoint is for server-to-server clients, not browser origins.
+    if (request.headers.has("origin")) return new Response(null, { status: 403 });
+    const error = validateStatelessHeaders(body, request.headers);
+    if (error) return NextResponse.json(error, { status: statelessStatus(error) });
+  }
+
   try {
     // The small-tier reader for postings; absent (undefined) when no provider is configured.
     const { db, userId } = auth.workspace;
@@ -72,7 +81,8 @@ export async function POST(request: Request): Promise<Response> {
       llm,
       customQuestionMaxChars: customQuestionMaxCharsFromEnv(env),
     });
-    return reply === null ? new Response(null, { status: 202 }) : NextResponse.json(reply);
+    if (reply === null) return new Response(null, { status: 202 });
+    return NextResponse.json(reply, { status: stateless && !Array.isArray(reply) ? statelessStatus(reply) : 200 });
   } catch {
     return rpcError(500, -32603, "Internal error");
   }
