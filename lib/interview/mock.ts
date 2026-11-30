@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { canonicalNumber, extractNumbers } from "../stories/consistency";
 import { echoProbe, groundingProblems, MAX_FOLLOW_UP_WORDS, numberValues, shortenFollowUp } from "./grounding";
 import { DIMENSION_HELP, SCORE_DIMENSIONS, deliverySignals, numberDrift, parseScore, TextListSchema, type Scores } from "./score";
 

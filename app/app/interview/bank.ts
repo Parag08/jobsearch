@@ -16,7 +16,7 @@ import { companyTemplates, customTemplate, questionBank } from "@/lib/interview/
  * with the MCP tools). Behavioural questions are generic. Company questions ("Why Grab?")
  * are built per user from the companies in their pipeline, from the templates in the same file.
  */
-export { companyTemplates, customTemplate, questionBank };
+export { questionBank };
 
 /**
  * This user's company questions, from their live applications: a role interview prepared
