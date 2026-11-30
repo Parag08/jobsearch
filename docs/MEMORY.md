@@ -2,6 +2,14 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-11-30 - Merge main into list query bounds
+
+Merged `main` into the list-query-bounds branch, preserving both the repository-query work and the middleware session-cookie update. The merge had one work-log conflict; both notes were retained.
+
+## 2026-11-28 - Skip middleware auth without a session cookie
+
+Middleware skips the Supabase client when there is no session cookie or chunk. Settings return paths and public demo lease renewal still run; workspace pages and APIs still enforce access through `getWorkspace()`.
+
 ## List query bounds
 
 Repository lists request named columns. Recent-history reads have explicit limits; lookup, dedupe, saved-state, and aggregate inputs read all rows in ordered pages. The case library loads progress only and fetches one session when a case is opened.
