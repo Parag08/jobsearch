@@ -2,9 +2,21 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-11-30 - Merge main into list query bounds
+
+Merged `main` into the list-query-bounds branch, preserving both the repository-query work and the middleware session-cookie update. The follow-up merge with the MCP skills update likewise resolved only a work-log conflict and retained both notes. PR #68 goes to QA before review.
+
+## 2026-11-29 - Skills over MCP
+
+The 2026-07-28 MCP path serves application events, interview-round prep and weekly review as static skills. The legacy handshake and tool payloads are unchanged. The [MCP guide](MCP.md#skills-over-mcp) explains how to publish another skill.
+
 ## 2026-11-28 - Skip middleware auth without a session cookie
 
 Middleware skips the Supabase client when there is no session cookie or chunk. Settings return paths and public demo lease renewal still run; workspace pages and APIs still enforce access through `getWorkspace()`.
+
+## List query bounds
+
+Repository lists request named columns. Recent-history reads have explicit limits; lookup, dedupe, saved-state, and aggregate inputs read all rows in ordered pages. The case library loads progress only and fetches one session when a case is opened.
 
 ## Quick mock interview token ledger
 
