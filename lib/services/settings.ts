@@ -1,7 +1,7 @@
 import { cache } from "react";
 import type { DbClient } from "../repos/db";
-import { getUserSettings, getUserSettingsVersion, putUserSettings, putUserSettingsVersion } from "../repos/user-settings";
-import { cleanValues, SETTINGS, settingsEnv, validateSettings } from "../settings/registry";
+import { getUserSettings, getUserSettingsVersion, putUserSettingsVersion } from "../repos/user-settings";
+import { SETTINGS, settingsEnv, validateSettings } from "../settings/registry";
 import { settingLocation, type SettingsSection } from "../settings/sections";
 import { parseCatalog, type CatalogModel } from "../settings/models";
 
@@ -21,19 +21,6 @@ export async function envFor(db: DbClient, userId: string, base: Env = process.e
  */
 const savedSettings = cache((db: DbClient, userId: string): Promise<Record<string, string>> =>
   getUserSettings(db, userId).catch(() => ({})));
-
-/** Validate with the app's own rules, then replace the user's whole set. Nothing is saved on an error. */
-export async function saveSettings(
-  db: DbClient,
-  userId: string,
-  raw: Record<string, unknown>,
-  base: Env = process.env,
-): Promise<{ saved: boolean; errors: Record<string, string> }> {
-  const errors = validateSettings(base, raw);
-  if (Object.keys(errors).length) return { saved: false, errors };
-  await putUserSettings(db, userId, cleanValues(raw));
-  return { saved: true, errors: {} };
-}
 
 export async function saveSettingsSection(
   db: DbClient,

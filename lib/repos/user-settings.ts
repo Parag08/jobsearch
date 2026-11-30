@@ -1,4 +1,4 @@
-import { oneOrNull, one, many, type DbClient } from "./db";
+import { oneOrNull, many, type DbClient } from "./db";
 
 /** One user's saved settings (migration 0018): env key -> value. Empty = every default. */
 const TABLE = "user_settings";
@@ -28,13 +28,4 @@ export async function putUserSettingsVersion(db: DbClient, userId: string,
   const write = db.from(TABLE).update(next).eq("user_id", userId);
   const rows = await many((previous.updatedAt ? write.eq("updated_at", previous.updatedAt) : write.is("updated_at", null)).select(), TABLE, "update settings");
   return rows.length === 1;
-}
-
-/** Replace the whole set: a key left out goes back to the deployment's value. */
-export async function putUserSettings(db: DbClient, userId: string, values: Record<string, string>): Promise<void> {
-  await one(
-    db.from(TABLE).upsert({ user_id: userId, values, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).select().single(),
-    TABLE,
-    "put",
-  );
 }
