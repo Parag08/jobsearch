@@ -185,10 +185,10 @@ export async function editCoverLetterAction(applicationId: string, formData: For
 }
 
 
-/** A model that always fails: with no AI configured, Apply still opens the application and keeps the text. */
+/** A model that always fails: with no AI configured, the pasted text is still kept. */
 const NO_AI = { extractJd: async () => { throw new Error("AI is not set up"); } } as unknown as LlmProvider;
 
-/** The model, logging every call, plus the CV builder Apply and the paste box share. */
+/** The model and CV builder for the posting paste box; every model call is logged. */
 async function applyDeps(w: NonNullable<Awaited<ReturnType<typeof getWorkspace>>>) {
   const { db, userId } = w;
   const day = today();

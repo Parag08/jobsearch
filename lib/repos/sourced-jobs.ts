@@ -1,6 +1,6 @@
 import type { SourcedJob } from "../types";
 import type { RetirementUpdate, TrackedJob } from "../watchlist/retire";
-import { many, one, oneOrNull, type ApplySourcedJobRetirementRpc, type DbClient } from "./db";
+import { many, oneOrNull, type ApplySourcedJobRetirementRpc, type DbClient } from "./db";
 import { sourcedJobRow, toSourcedJob } from "./rows";
 
 /**
@@ -33,20 +33,6 @@ export async function listSourcedJobs(
   if (status) q = q.eq("status", status);
   const rows = await many(q.order("score", { ascending: false }), "sourced_jobs", "list");
   return rows.map(toSourcedJob);
-}
-
-export async function setSourcedJobStatus(
-  db: DbClient,
-  userId: string,
-  id: string,
-  status: SourcedJob["status"],
-): Promise<SourcedJob> {
-  const row = await one(
-    db.from("sourced_jobs").update({ status }).eq("user_id", userId).eq("id", id).select().single(),
-    "sourced_jobs",
-    "setStatus",
-  );
-  return toSourcedJob(row);
 }
 
 /** Every row with the fields retirement needs (lib/watchlist/retire.ts). */

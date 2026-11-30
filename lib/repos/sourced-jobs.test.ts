@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { mapAdzunaResult } from "../adapters/adzuna";
 import { FakeDb } from "./fake-db";
-import { applyRetirement, listSourcedJobs, setSourcedJobStatus, upsertSourcedJobs } from "./sourced-jobs";
+import { applyRetirement, listSourcedJobs, upsertSourcedJobs } from "./sourced-jobs";
 
 const adzunaJob = mapAdzunaResult({
   id: "501",
@@ -33,14 +33,6 @@ describe("sourced-jobs repo", () => {
     ]);
     const fresh = await listSourcedJobs(db, "u1", "new");
     expect(fresh.map((j) => j.score)).toEqual([90, 40]);
-  });
-
-  it("setSourcedJobStatus moves a job between states", async () => {
-    const db = new FakeDb();
-    const [saved] = await upsertSourcedJobs(db, "u1", [adzunaJob]);
-    await setSourcedJobStatus(db, "u1", saved!.id, "shortlisted");
-    const shortlisted = await listSourcedJobs(db, "u1", "shortlisted");
-    expect(shortlisted).toHaveLength(1);
   });
 
   it("applies distinct retirement updates in one write without changing stale or unowned rows", async () => {
