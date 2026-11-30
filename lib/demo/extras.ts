@@ -108,7 +108,6 @@ export function seedDemoExtras(db: FakeDb, userId: string, today: string): void 
     ROLES.map((r, i) => ({
       user_id: userId,
       company_id: companyId(r.company),
-      // The company's board type, so Save to pipeline treats it as readable (lib/demo/canned.ts cannedPosting).
       source: ((ats) => (!ats || ats === "unknown" ? "careers page" : ats))(WATCH.find((w) => w.company === r.company)?.ats),
       external_id: `demo-${i}`,
       title: r.title,
