@@ -4,7 +4,11 @@ Keep this file updated at the end of every working session: what was done, decis
 
 ## 2026-11-30 - Merge main into list query bounds
 
-Merged `main` into the list-query-bounds branch, preserving both the repository-query work and the middleware session-cookie update. The merge had one work-log conflict; both notes were retained.
+Merged `main` into the list-query-bounds branch, preserving both the repository-query work and the middleware session-cookie update. The follow-up merge with the MCP skills update likewise resolved only a work-log conflict and retained both notes. PR #68 goes to QA before review.
+
+## 2026-11-29 - Skills over MCP
+
+The 2026-07-28 MCP path serves application events, interview-round prep and weekly review as static skills. The legacy handshake and tool payloads are unchanged. The [MCP guide](MCP.md#skills-over-mcp) explains how to publish another skill.
 
 ## 2026-11-28 - Skip middleware auth without a session cookie
 
