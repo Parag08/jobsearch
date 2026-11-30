@@ -6,6 +6,10 @@ Keep this file updated at the end of every working session: what was done, decis
 
 The 2026-07-28 MCP path serves application events, interview-round prep and weekly review as static skills. The legacy handshake and tool payloads are unchanged. The [MCP guide](MCP.md#skills-over-mcp) explains how to publish another skill.
 
+## 2026-11-28 - Skip middleware auth without a session cookie
+
+Middleware skips the Supabase client when there is no session cookie or chunk. Settings return paths and public demo lease renewal still run; workspace pages and APIs still enforce access through `getWorkspace()`.
+
 ## Quick mock interview token ledger
 
 Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry.
