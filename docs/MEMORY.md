@@ -20,6 +20,10 @@ When several applications share a company, selection is explicit; the selected a
 
 Review follow-up: all question-material drafts share one navigation guard outside hidden panels; save continues only after every dirty material succeeds, and discard restores saved freeform/STAR state. Typing a speech correction replaces the combined transcript in both rooms, and microphone start/playback callbacks read the current input mode. Ending an unscored short mock persists its owned closed session and pending text, replay-checks stale drafts, and keeps its transcript through abandoned-session cleanup. Shared company-question mocks carry the selected owned application through server-side resume, turns and feedback; their resume keys include that application. QA's workspace tests are pulled in alongside regressions for these cases; no live provider or schema changes.
 
+## 2026-11-28 - Skip middleware auth without a session cookie
+
+Middleware skips the Supabase client when there is no session cookie or chunk. Settings return paths and public demo lease renewal still run; workspace pages and APIs still enforce access through `getWorkspace()`.
+
 ## Quick mock interview token ledger
 
 Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry. Quick-mock review freezes elapsed time before scoring, then adopts the server's saved duration so live, resumed and history reports agree even with delayed feedback.
