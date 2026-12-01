@@ -9,20 +9,18 @@ import { z } from "zod";
  */
 export const QUESTION_BANK_PATH = "data/interview/questions.json";
 
-export const QuestionSchema = z
-  .object({
-    id: z.string().min(1),
-    group: z.string().min(1),
-    /** Same labels as lib/stories DEFAULT_VOCAB where one fits; a free string otherwise. */
-    competency: z.string().min(1),
-    text: z.string().min(1),
-    /** Firms where this is especially likely. Free strings, so a new firm is a data edit. */
-    firms: z.array(z.string()),
-    /** What a strong answer shows - the rubric the scorer is given. */
-    lookFor: z.string().min(1),
-  })
-  // Firm-specific advice lives under the firm's own key ("bain": "..."), so passthrough.
-  .passthrough();
+// Firm-specific advice lives under the firm's own key ("bain": "...").
+export const QuestionSchema = z.looseObject({
+  id: z.string().min(1),
+  group: z.string().min(1),
+  /** Same labels as lib/stories DEFAULT_VOCAB where one fits; a free string otherwise. */
+  competency: z.string().min(1),
+  text: z.string().min(1),
+  /** Firms where this is especially likely. Free strings, so a new firm is a data edit. */
+  firms: z.array(z.string()),
+  /** What a strong answer shows - the rubric the scorer is given. */
+  lookFor: z.string().min(1),
+});
 export type Question = z.infer<typeof QuestionSchema>;
 
 export const QuestionGroupSchema = z.object({ id: z.string().min(1), label: z.string().min(1) });
@@ -36,8 +34,7 @@ export interface QuestionBank {
 /** Validate the bank. Throws on anything that would break answers keyed by question id. */
 export function parseQuestionBank(raw: unknown): QuestionBank {
   const parsed = z
-    .object({ groups: z.array(QuestionGroupSchema), questions: z.array(QuestionSchema) })
-    .passthrough()
+    .looseObject({ groups: z.array(QuestionGroupSchema), questions: z.array(QuestionSchema) })
     .parse(raw);
 
   const seen = new Set<string>();
@@ -51,4 +48,3 @@ export function parseQuestionBank(raw: unknown): QuestionBank {
   }
   return { groups: parsed.groups, questions: parsed.questions };
 }
-

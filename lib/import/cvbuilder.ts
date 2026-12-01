@@ -57,7 +57,7 @@ export const CvbProfileSchema = z.object({
   education: z.array(CvbOrgSchema).default([]),
   experience: z.array(CvbOrgSchema).default([]),
   additional: z
-    .array(z.object({ id: z.string(), label: z.string(), text: z.string() }).passthrough())
+    .array(z.looseObject({ id: z.string(), label: z.string(), text: z.string() }))
     .default([]),
 });
 
@@ -117,7 +117,7 @@ export const CvbApplicationSchema = z.object({
   role: z.string().default(""),
   jd: z.string().default(""),
   updatedAt: z.string().nullish(),
-  generatedFrom: z.object({ archetype: z.string() }).passthrough().nullish(),
+  generatedFrom: z.looseObject({ archetype: z.string() }).nullish(),
   selection: z
     .object({
       points: z

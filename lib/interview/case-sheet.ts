@@ -115,10 +115,9 @@ function validate(c: CaseSheet): void {
 
 /** Parse and validate the whole library. Keys starting with "_" are documentation. */
 export function parseCaseLibrary(raw: unknown): CaseLibrary {
-  const cases = z.object({ cases: z.array(CaseSheetSchema) }).passthrough().parse(raw).cases;
+  const cases = z.looseObject({ cases: z.array(CaseSheetSchema) }).parse(raw).cases;
   const d = dupes(cases.map((c) => c.id));
   if (d) throw new Error(`Duplicate case id "${d}".`);
   cases.forEach(validate);
   return { cases };
 }
-
