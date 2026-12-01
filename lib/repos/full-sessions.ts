@@ -1,5 +1,6 @@
 import { topicsAsked, type FullSession, type Moment, type TopicVerdict } from "../interview/full-session";
 import type { Scores } from "../interview/score";
+import type { VoiceSummary } from "../interview/voice";
 import { HISTORY_LIMIT, many, manyByPage, one, oneOrNull, RepoError, type DbClient } from "./db";
 import type { InterviewFullSessionRow } from "./rows";
 
@@ -9,12 +10,20 @@ import type { InterviewFullSessionRow } from "./rows";
  */
 const TABLE = "interview_full_sessions";
 
+/** Display-only report snapshot, stored alongside the transcript in the existing JSON column. */
+export interface FullReportDetails {
+  durationSeconds?: number;
+  voice?: VoiceSummary | null;
+  saidNotWritten?: string[];
+}
+
 export interface StoredFullSession {
   id: string;
   /** Null for a general practice interview. */
   applicationId: string | null;
   status: "running" | "done";
   session: FullSession;
+  reportDetails: FullReportDetails | null;
   scores: Scores | null;
   overall: number | null;
   strengths: string[];
@@ -31,6 +40,7 @@ const toStored = (r: InterviewFullSessionRow): StoredFullSession => ({
   applicationId: r.application_id,
   status: r.status,
   session: r.session as FullSession,
+  reportDetails: (r.session as { reportDetails?: FullReportDetails }).reportDetails ?? null,
   scores: (r.scores as Scores | null) ?? null,
   overall: r.overall === null || r.overall === undefined ? null : Number(r.overall),
   strengths: r.strengths ?? [],
@@ -60,7 +70,7 @@ export async function getFullSession(db: DbClient, userId: string, id: string): 
   return row ? toStored(row) : null;
 }
 
-export async function saveFullSession(db: DbClient, userId: string, id: string, session: FullSession): Promise<void> {
+export async function saveFullSession(db: DbClient, userId: string, id: string, session: FullSession & { reportDetails?: FullReportDetails }): Promise<void> {
   await one(
     db.from(TABLE).update({ session, status: session.status, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", id).select().single(),
     TABLE,
@@ -70,6 +80,7 @@ export async function saveFullSession(db: DbClient, userId: string, id: string, 
 
 export interface FullResult {
   session: FullSession;
+  reportDetails?: FullReportDetails;
   scores: Scores;
   overall: number;
   strengths: string[];
@@ -84,7 +95,7 @@ export async function finishFullSession(db: DbClient, userId: string, id: string
     db
       .from(TABLE)
       .update({
-        session: r.session,
+        session: { ...r.session, ...(r.reportDetails ? { reportDetails: r.reportDetails } : {}) },
         status: "done",
         scores: r.scores,
         overall: r.overall,

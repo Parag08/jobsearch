@@ -7,6 +7,14 @@ const T0 = "2026-11-27T00:00:00.000Z";
 const session = () => startMock({ id: "q1", text: "Tell me about a time." }, { tone: "neutral", maxFollowUps: 2 }, T0);
 
 describe("mock sessions", () => {
+  it("keeps finished unscored transcripts when clearing stale running interviews", async () => {
+    const db = new FakeDb();
+    const closed = closeMock(session(), "I only began.", T0);
+    const id = await createMockSession(db, "u1", closed, T0);
+    await createMockSession(db, "u1", session(), "2026-11-28T01:00:00.000Z");
+    expect(await getMockSession(db, "u1", id)).toEqual(closed);
+  });
+
   it("are kept per user and saved each turn", async () => {
     const db = new FakeDb();
     const id = await createMockSession(db, "u1", session(), T0);

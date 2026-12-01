@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { useQuestionDraft } from "./question-drafts";
+import { interviewRequest } from "./request";
 import { probeStoryAction, rewriteModelAnswerAction, saveAnswerAction, type ModelAnswerState, type ProbeState, type SaveState } from "../actions";
 import type { AnswerMode } from "@/lib/repos/answers";
 import ui from "../ui.module.css";
@@ -33,21 +35,49 @@ export function AnswerEditor({
   initial: EditorInitial;
 }) {
   const [mode, setMode] = useState<AnswerMode>(initial.mode);
-  const [saveState, save, saving] = useActionState<SaveState | null, FormData>(saveAnswerAction, null);
-  const [probe, askInterviewer, probing] = useActionState<ProbeState | null, FormData>(probeStoryAction, null);
-  const [rewrite, rewriteAsModel, rewriting] = useActionState<ModelAnswerState | null, FormData>(rewriteModelAnswerAction, null);
+  const form = useRef<HTMLFormElement>(null);
+  const [draft, setDraft] = useState(initial);
+  const [savedDraft, setSavedDraft] = useState(initial);
+  const [baseline, setBaseline] = useState(JSON.stringify(initial));
+  const dirty = JSON.stringify({ ...draft, mode }) !== baseline;
+  const meaningful = (mode === "free" ? draft.body : [draft.situation, draft.task, draft.action, draft.result].join(" ")).trim().length > 0;
+  const [saveState, setSaveState] = useState<SaveState | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function persist(fd: FormData): Promise<boolean> {
+    setSaving(true);
+    const result = await interviewRequest(saveAnswerAction(null, fd));
+    if (result.saved) {
+      setBaseline(JSON.stringify({ ...draft, mode }));
+      setSavedDraft({ ...draft, mode });
+    }
+    setSaveState(result);
+    setSaving(false);
+    return Boolean(result.saved);
+  }
+  const save = async (fd: FormData) => { await persist(fd); };
+  useQuestionDraft("answer", dirty, () => persist(new FormData(form.current!)), () => {
+    setDraft(savedDraft);
+    setMode(savedDraft.mode);
+    setBaseline(JSON.stringify(savedDraft));
+  });
+  const [probe, askInterviewer, probing] = useActionState<ProbeState | null, FormData>((prev, fd) => interviewRequest(probeStoryAction(prev, fd)), null);
+  const [rewrite, rewriteAsModel, rewriting] = useActionState<ModelAnswerState | null, FormData>(async (prev, fd) => {
+    const result = await interviewRequest(rewriteModelAnswerAction(prev, fd));
+    if (result.saved) { setBaseline(JSON.stringify({ ...draft, mode })); setSavedDraft({ ...draft, mode }); }
+    return result;
+  }, null);
 
   return (
-    <form className={ui.stack} key={questionId}>
+    <form ref={form} className={ui.stack} key={questionId} data-dirty={dirty} data-answer-editor="">
       <input type="hidden" name="questionId" value={questionId} />
       <input type="hidden" name="question" value={questionText} />
       <input type="hidden" name="mode" value={mode} />
 
       <div className={ui.editorHead}>
-        <h3>Your answer</h3>
+        <span className={ui.sub} role="status">{dirty ? "Unsaved changes" : saveState?.saved ? "Saved." : ""}</span>
         <div className={ui.segmented} role="tablist" aria-label="How to write it">
           <button type="button" role="tab" aria-selected={mode === "free"} className={ui.segment} onClick={() => setMode("free")}>
-            Blank box
+            Freeform
           </button>
           <button type="button" role="tab" aria-selected={mode === "star"} className={ui.segment} onClick={() => setMode("star")}>
             STAR
@@ -60,32 +90,35 @@ export function AnswerEditor({
         <textarea
           name="body"
           className={ui.answerBox}
-          defaultValue={initial.body}
-          placeholder="Just tell it the way you would over coffee. Messy is fine - you can shape it into STAR afterwards."
+          value={draft.body}
+          onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))}
+          placeholder="Start with the key point. Add a real example you can talk through."
           aria-label="Your answer"
         />
       </div>
 
       <div hidden={mode !== "star"} className={ui.starGrid}>
-        <StarField name="situation" label="Situation" hint="What was going on?" initial={initial.situation} />
-        <StarField name="task" label="Task" hint="What were you responsible for?" initial={initial.task} />
-        <StarField name="action" label="Action" hint="What did YOU personally do?" initial={initial.action} />
-        <StarField name="result" label="Result" hint="What changed - with the number." initial={initial.result} />
+        <StarField name="situation" label="Situation" hint="What was going on?" value={draft.situation} onChange={(value) => setDraft((d) => ({ ...d, situation: value }))} />
+        <StarField name="task" label="Task" hint="What were you responsible for?" value={draft.task} onChange={(value) => setDraft((d) => ({ ...d, task: value }))} />
+        <StarField name="action" label="Action" hint="What did YOU personally do?" value={draft.action} onChange={(value) => setDraft((d) => ({ ...d, action: value }))} />
+        <StarField name="result" label="Result" hint="What changed? Use only numbers you can support." value={draft.result} onChange={(value) => setDraft((d) => ({ ...d, result: value }))} />
       </div>
 
       <div className={ui.editorFoot}>
-        <button className={ui.btn} data-primary="" type="submit" formAction={save} disabled={saving}>
+        <button className={ui.btn} data-primary={dirty ? "" : undefined} type="submit" formAction={save} data-save-answer="" disabled={saving || !dirty}>
           {saving ? "Saving…" : "Save answer"}
         </button>
-        <button className={ui.btn} type="submit" formAction={askInterviewer} disabled={probing}>
+        <button className={ui.textBtn} type="button" disabled={!dirty || saving} onClick={() => { setDraft(savedDraft); setMode(savedDraft.mode); }}>Discard</button>
+        <details className={ui.reveal}><summary>Improve answer</summary>
+        <button className={ui.btn} type="submit" formAction={askInterviewer} disabled={probing || !meaningful}>
           {probing ? "Reading your answer…" : "Ask an interviewer"}
         </button>
-        <button className={ui.btn} type="submit" formAction={rewriteAsModel} disabled={rewriting} title="Saves your answer, then rewrites it into the model answer above - using only what you wrote">
-          {rewriting ? "Rewriting…" : "Rewrite as model answer"}
+        <button className={ui.btn} type="submit" formAction={rewriteAsModel} disabled={rewriting || !meaningful} title="Saves your answer, then rewrites it into the model answer using only what you wrote">
+          {rewriting ? "Rewriting…" : "Rewrite model answer"}
         </button>
+        </details>
         {rewrite?.saved && !rewriting && <span className={ui.sub}>Model answer updated - open it above.</span>}
         {rewrite?.error && <span className={ui.warn}>{rewrite.error}</span>}
-        {saveState?.saved && !saving && <span className={ui.sub}>Saved.</span>}
         {saveState?.error && <span className={ui.warn}>{saveState.error}</span>}
         {probe?.error && <span className={ui.warn}>{probe.error}</span>}
       </div>
@@ -107,13 +140,13 @@ export function AnswerEditor({
   );
 }
 
-function StarField({ name, label, hint, initial }: { name: string; label: string; hint: string; initial: string }) {
+function StarField({ name, label, hint, value, onChange }: { name: string; label: string; hint: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className={ui.starField}>
       <span className={ui.starLabel}>
         <b>{label}</b> <span className={ui.sub}>{hint}</span>
       </span>
-      <textarea name={name} className={ui.answerBox} defaultValue={initial} />
+      <textarea name={name} className={ui.answerBox} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }
