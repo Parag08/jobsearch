@@ -65,6 +65,7 @@ JobSearch: a personal job-search operating system, built first for Parag (target
 
 ## Conventions
 
+- MCP Skills (SEP-2640 beta) use stateless `2026-07-28` discovery; legacy `initialize` stays tools-only. Skills are static Markdown imports with a URI allowlist and no per-user data. See [how to publish one](docs/MCP.md#skills-over-mcp).
 - Daily sourcing uses `sourcing_companies` for each user's canonical target identity; role and Network links are separate from public company research. `lib/services/sourcing-kits.ts` and the [sourcing MCP tools](docs/MCP.md#daily-sourcing) use structured allowlists, not the legacy CV/AI pipeline. Company removal changes membership, not the records linked to it.
 - Domain functions pure; prefer immutable returns (pipeline.advance) - sector-graph mutates its node deliberately (documented).
 - Dates as ISO strings (YYYY-MM-DD) in the domain layer; timestamptz only at the DB edge.
