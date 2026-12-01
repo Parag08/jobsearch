@@ -10,6 +10,26 @@ they enforce in `lib/services/agent-sync.ts` and `lib/services/agent-prep.ts`.
 - Writes are idempotent on `externalRef`, so re-sending updates in place.
 - Practice attempts and scores are never written by any tool.
 
+## Skills over MCP
+
+[Skills over MCP (SEP-2640 beta)](https://modelcontextprotocol.io/extensions/skills/overview) uses
+the stateless `2026-07-28` wire format. Discover it with `server/discover`, list the catalog with
+`skills/list`, get a manifest by its `skill://<name>/SKILL.md` URI with `skills/get`, and read the
+Markdown at the same URI with `resources/read`. Each manifest includes the size and SHA-256 of
+the exact UTF-8 text. Legacy `initialize` clients still see only tools and the original guidance.
+
+| Skill | When to use it |
+|---|---|
+| `record-application-event` | Record a dated stage change or an interaction that actually happened |
+| `prepare-interview-round` | Prepare questions and a mock interviewer for a booked round |
+| `weekly-pipeline-review` | Review stale applications and due follow-ups without changing records |
+
+To publish another skill, add `lib/mcp/skills/<name>/SKILL.md` with the matching lowercase
+kebab-case `name` and a JSON-quoted, single-line YAML `description`, in that order. Explicitly
+import it with `?raw` and register it in `lib/mcp/skills.ts`; update the catalog test. The
+catalog serves Markdown only: do not include personal data, credentials, scripts, or fields
+requesting elevated permissions.
+
 ## Pipeline
 | Tool | What it does |
 |---|---|
