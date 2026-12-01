@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { LineRating } from "@/lib/repos/interviewer-ratings";
 import { rateLineAction } from "./full-actions";
 import ui from "../ui.module.css";
+import { interviewRequest } from "./request";
 
 export interface SavedRating {
   rating: LineRating;
@@ -15,7 +16,7 @@ export interface SavedRating {
  * great interviewer would have asked instead. Saved at once; pressing the same thumb again
  * clears it. These are the labels of the interviewer eval set (docs/FULL-INTERVIEW.md).
  */
-export function RateLine({ sessionId, turnIndex, initial }: { sessionId: string; turnIndex: number; initial?: SavedRating }) {
+export function RateLine({ sessionId, turnIndex, initial, onSaved }: { sessionId: string; turnIndex: number; initial?: SavedRating; onSaved?: (rating: SavedRating | null) => void }) {
   const [rating, setRating] = useState<LineRating | null>(initial?.rating ?? null);
   const [better, setBetter] = useState(initial?.better ?? "");
   const [savedBetter, setSavedBetter] = useState(initial?.better ?? "");
@@ -24,7 +25,7 @@ export function RateLine({ sessionId, turnIndex, initial }: { sessionId: string;
 
   async function save(next: LineRating | null, nextBetter: string) {
     setState("saving");
-    const r = await rateLineAction({ sessionId, turnIndex, rating: next, better: next === "bad" ? nextBetter : null });
+    const r = await interviewRequest(rateLineAction({ sessionId, turnIndex, rating: next, better: next === "bad" ? nextBetter : null }));
     if (r.error) {
       setError(r.error);
       setState("error");
@@ -32,6 +33,7 @@ export function RateLine({ sessionId, turnIndex, initial }: { sessionId: string;
     }
     setError(null);
     setState("saved");
+    onSaved?.(next ? { rating: next, better: next === "bad" ? nextBetter : null } : null);
     return true;
   }
 
@@ -49,12 +51,12 @@ export function RateLine({ sessionId, turnIndex, initial }: { sessionId: string;
 
   return (
     <div className={ui.rateRow}>
-      <span className={ui.rateAsk}>Good question?</span>
-      <button className={ui.rateBtn} type="button" aria-pressed={rating === "good"} onClick={() => void pick("good")} disabled={state === "saving"} aria-label="Good question">
-        Good
+      <span className={ui.rateAsk}>Interviewer feedback</span>
+      <button className={ui.rateBtn} type="button" aria-pressed={rating === "good"} onClick={() => void pick("good")} disabled={state === "saving"}>
+        Helpful
       </button>
-      <button className={ui.rateBtn} type="button" aria-pressed={rating === "bad"} onClick={() => void pick("bad")} disabled={state === "saving"} aria-label="Bad question">
-        Bad
+      <button className={ui.rateBtn} type="button" aria-pressed={rating === "bad"} onClick={() => void pick("bad")} disabled={state === "saving"}>
+        Missed the point
       </button>
       {rating === "bad" && (
         <span className={ui.rateBetter}>

@@ -64,6 +64,10 @@ export interface MockTurn {
 
 export interface MockSession {
   questionId: string;
+  /** Active interview time, checkpointed without including time away from the room. */
+  durationSeconds?: number;
+  /** Owned application context for a shared legacy company-question id. */
+  applicationId?: string;
   tone: Tone;
   maxFollowUps: number;
   status: "running" | "done";
@@ -419,6 +423,8 @@ const MAX_TURNS = 2 * (MAX_FOLLOW_UPS + 1) + 2;
 
 const MockSessionSchema = z.object({
   questionId: z.string().min(1),
+  durationSeconds: z.number().int().min(0).max(604800).optional(),
+  applicationId: z.string().min(1).optional(),
   tone: z.enum(TONES),
   maxFollowUps: z.number().int().min(MIN_FOLLOW_UPS).max(MAX_FOLLOW_UPS),
   status: z.enum(["running", "done"]),

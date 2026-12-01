@@ -77,9 +77,11 @@ describe("full sessions repo", () => {
       perTopic: [{ topicId: "t1", verdict: "held", note: "n" }],
       moments: [{ topicId: "t1", quote: "q", better: "b" }],
       model: "m",
+      reportDetails: { durationSeconds: 21, voice: null, saidNotWritten: ["77%"] },
     });
     const done = await getFullSession(db, "u1", s.id);
     expect(done).toMatchObject({ status: "done", overall: 3.3, perTopic: [{ topicId: "t1" }], moments: [{ quote: "q" }], model: "m" });
+    expect(done?.reportDetails).toEqual({ durationSeconds: 21, voice: null, saidNotWritten: ["77%"] });
 
     expect(await getFullSession(db, "u2", s.id)).toBeNull();
     expect(await listFullSessions(db, "u1", "app1")).toHaveLength(1);

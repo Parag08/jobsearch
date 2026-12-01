@@ -42,6 +42,7 @@ async function findQuestionCore(
   db: DbClient,
   userId: string,
   id: string,
+  applicationId?: string,
 ): Promise<{
   question: Question;
   context: string | null;
@@ -69,13 +70,15 @@ async function findQuestionCore(
     const q = questionBank.questions.find((x) => x.id === id);
     return q ? { question: q, context: null } : null;
   }
-  const q = (await listCompanyQuestions(db, userId)).find((x) => x.id === id);
+  const q = (applicationId
+    ? companyQuestions((await listApplications(db, userId)).filter((a) => a.id === applicationId), companyTemplates)
+    : await listCompanyQuestions(db, userId)).find((x) => x.id === id);
   return q ? { question: q, context: q.context } : null;
 }
 
 /** findQuestion plus the question's model answer, if one is set (any source). */
-export async function findQuestion(db: DbClient, userId: string, id: string): ReturnType<typeof findQuestionCore> {
-  const found = await findQuestionCore(db, userId, id);
+export async function findQuestion(db: DbClient, userId: string, id: string, applicationId?: string): ReturnType<typeof findQuestionCore> {
+  const found = await findQuestionCore(db, userId, id, applicationId);
   if (!found) return null;
   const model = await getModelAnswer(db, userId, id).catch(() => null);
   return { ...found, modelAnswer: model?.text ?? null };

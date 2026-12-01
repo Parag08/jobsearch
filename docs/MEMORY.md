@@ -2,6 +2,28 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-01 - Interview workspace integration
+
+Merged current main into the Interview workspace branch, retaining paged/bounded repository reads and MCP skills. Case progress uses summaries and loads only the selected case transcript; full reports retain their saved delivery metadata. Quick-mock cleanup selects status along with timestamps so bounded reads still preserve finished, unscored transcripts. Parag reviews and merges PR #71.
+
+## 2026-11-29 - Interview preparation workspace
+
+QA passed the redesign on desktop and phone. Its remaining cosmetic finding is fixed: the completed quick-mock interviewer card shows Interview over, not Paused, while retaining the frozen duration during scoring. The delayed-scoring browser regression checks both the clock and terminal label.
+
+QA's final four regressions: company/role navigation and full-mock launch share a transition state, so a mock cannot open the previous company while new preparation is loading. A missing question bookmark shows an explicit unavailable notice and the question list instead of silently displaying another question. Quick mocks keep local elapsed time beside their unsent drafts on Save & leave; server turns/end store validated duration in existing session JSON. Resume excludes time away, scoring stores duration in the existing attempt column, and history exposes it in Review question. Saving browser-local progress never rewrites the server transcript, and total session duration is not used to judge the first answer's pace or length. No migration or provider change.
+
+Final review regressions: shared legacy company-question history is explicitly labelled as company practice with no recorded role, rather than displaying whichever role is selected now. Hands-free completion reads the current elapsed-time ref rather than the microphone callback's captured React state. Completed report measurements are snapshotted before scoring, including sessions already closed by the final turn; scoring retries retain the authoritative duration and complete voice summary even if the client resends only earlier turns. Unit/action regressions cover scoring failures for both running and already-closed sessions; workspace E2Es cover role switching and hands-free completion.
+
+QA follow-up: reopened full reports retain measured duration, numeric voice summaries and number-drift warnings in the existing session JSON; filler/hedge counts and delivery signals are recomputed from the saved transcript without another model call. History rows have one score denominator, a real server timestamp for newly saved question attempts, and a visible next improvement. Job-ad fallback questions remain available after explicit role selection when that role lacks a prepared round; shared company-level notes are labelled. Stale bookmarks use the server-resolved application, and a changed draft after a lost response is rejected visibly rather than silently discarded when ending a short mock.
+
+Interview now leads with a company/role chooser, searchable question list and Your answer / Model answer / Role-play materials. Mobile opens a separate question detail view. Written answers retain independent freeform and STAR drafts and guard dirty navigation. Past sessions combines saved full reports and question attempts; `application` disambiguates roles and `report` opens the selected full session, including saved transcripts whose feedback needs retrying.
+
+Full and single-question mocks use setup dialogs and focused rooms. The existing AgentAvatar renderer and interview domain remain unchanged; reduced motion uses its static fallback. Unsent room drafts are retained in sessionStorage, while submitted turns and plans stay server-side. Single-question resumes check ownership and stable question ids, and turn-count retries do not append the same answer again. Interviewer ratings survive closing and reopening the transcript. No schema or provider changes.
+
+When several applications share a company, selection is explicit; the selected application's stable role-question ids are shown. An explicit saved-report company-question deep link also opens its exact topic, disclosing that legacy company notes are shared. Bank topics from a job plan route to General practice rather than silently selecting another company question. Full mocks can still use the chosen role's job-ad plan. The prepared-round/job-ad distinction stays visible. QA Engineer bot review follows the PR before Parag reviews and merges.
+
+Review follow-up: all question-material drafts share one navigation guard outside hidden panels; save continues only after every dirty material succeeds, and discard restores saved freeform/STAR state. Typing a speech correction replaces the combined transcript in both rooms, and microphone start/playback callbacks read the current input mode. Ending an unscored short mock persists its owned closed session and pending text, replay-checks stale drafts, and keeps its transcript through abandoned-session cleanup. Shared company-question mocks carry the selected owned application through server-side resume, turns and feedback; their resume keys include that application. QA's workspace tests are pulled in alongside regressions for these cases; no live provider or schema changes.
+
 ## 2026-11-30 - Merge main into list query bounds
 
 Merged `main` into the list-query-bounds branch, preserving both the repository-query work and the middleware session-cookie update. The follow-up merge with the MCP skills update likewise resolved only a work-log conflict and retained both notes. PR #68 goes to QA before review.
@@ -22,7 +44,7 @@ Repository lists request named columns. Recent-history reads have explicit limit
 
 ## Quick mock interview token ledger
 
-Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry.
+Quick mock follow-ups request usage in the AI Gateway stream and log the reported prompt and completion counts to `interview-follow-up`, even when a completed reply cannot be parsed and another model is tried. Canned demo and code-only replies do not generate a ledger entry. Quick-mock review freezes elapsed time before scoring, then adopts the server's saved duration so live, resumed and history reports agree even with delayed feedback.
 
 ## 2026-11-28 - Settings search flake
 

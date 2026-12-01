@@ -367,6 +367,10 @@ describe("debrief", () => {
 });
 
 describe("parseMockSession", () => {
+  it("retains a measured elapsed duration and rejects invalid durations", () => {
+    expect(parseMockSession({ ...running(), durationSeconds: 27 })).toHaveProperty("durationSeconds", 27);
+    for (const value of [-1, Infinity, 1.5, 604801]) expect(() => parseMockSession({ ...running(), durationSeconds: value })).toThrow();
+  });
   it("round-trips a real session", () => {
     const s = applyFollowUp(running(), vagueWe, { probe: "ownership", say: "What did you do?" }, NOW);
     expect(parseMockSession(JSON.parse(JSON.stringify(s)))).toEqual(s);
