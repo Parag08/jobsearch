@@ -1,6 +1,6 @@
 import { HttpLlmBase, readBodyOrThrow, usageInt, type CompletionRequest, type LlmCallResult } from "./llm-http";
 
-export const GEMINI_DEFAULT_MODEL = "gemini-2.0-flash";
+export const GEMINI_DEFAULT_MODEL = "gemini-3.6-flash";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 
 export interface GeminiOptions {
@@ -16,7 +16,7 @@ export interface GeminiOptions {
 /** Shape of the Gemini generateContent response (only the parts we read). */
 interface GeminiResponse {
   candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   promptFeedback?: { blockReason?: string };
 }
 
@@ -41,7 +41,7 @@ export class GeminiLlm extends HttpLlmBase {
   protected async complete(req: CompletionRequest): Promise<LlmCallResult<string>> {
     const url = `${this.baseUrl}/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
     const generationConfig: Record<string, unknown> = {
-      temperature: 0,
+      ...(this.model === GEMINI_DEFAULT_MODEL ? { thinkingConfig: { thinkingLevel: "MINIMAL" } } : { temperature: 0 }),
       maxOutputTokens: req.maxOutputTokens,
     };
     if (req.json) generationConfig.responseMimeType = "application/json";
@@ -65,7 +65,7 @@ export class GeminiLlm extends HttpLlmBase {
       value: text,
       usage: {
         tokensIn: usageInt(data.usageMetadata?.promptTokenCount),
-        tokensOut: usageInt(data.usageMetadata?.candidatesTokenCount),
+        tokensOut: usageInt(data.usageMetadata?.candidatesTokenCount) + usageInt(data.usageMetadata?.thoughtsTokenCount),
         model: this.model,
       },
     };
