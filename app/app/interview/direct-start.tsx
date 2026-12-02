@@ -9,7 +9,7 @@ import { LANGS, recognitionCtor } from "./speech";
 import ui from "../ui.module.css";
 import styles from "./workspace.module.css";
 
-export function DirectStart({ userId, applications, cards, general, maxTopics, firstQuestion, questions, paused }: { userId: string; applications: { id: string; company: string; role: string }[]; cards: FullInterviewCard[]; general: FullInterviewCard | null; maxTopics: number; firstQuestion: string | null; questions: { id: string; text: string; applicationIds?: string[] }[]; paused: PausedPractice[] }) {
+export function DirectStart({ userId, applications, cards, general, maxTopics, firstQuestion, questions, paused, unscoped }: { userId: string; applications: { id: string; company: string; role: string }[]; cards: FullInterviewCard[]; general: FullInterviewCard | null; maxTopics: number; firstQuestion: string | null; questions: { id: string; text: string; applicationIds?: string[] }[]; paused: PausedPractice[]; unscoped: { id: string; company: string }[] }) {
   const [last, setLast] = useState<PracticeContext>({ kind: "full", applicationId: null });
   const [preferences, setPreferences] = useState(() => interviewPreferences(null));
   const [options, setOptions] = useState(false);
@@ -39,7 +39,7 @@ export function DirectStart({ userId, applications, cards, general, maxTopics, f
   return <div className={styles.landing} data-prep-chrome="">
     <section className={styles.startCard} aria-label="Start practice">
       <div><p className={ui.mono}>{context.kind === "question" ? "Single question" : "Full interview"}{featured ? " · In progress" : ""}</p><h1>{label}</h1><p className={ui.sub}>{context.kind === "full" ? `Up to ${Math.min(maxTopics, card?.topics ?? maxTopics)} topics · ` : "With follow-ups · "}{preferences.input === "voice" ? "Voice" : "Type"} answers</p>
-        <div className={styles.startActions}>{featured || canLaunchPractice(context, available) ? <Link className={ui.btn} data-primary="" href={launchHref(context, featured ? "resume" : "start", featured?.id)}>{featured ? "Resume interview" : "Start interview"}</Link> : <p className={ui.sub}>Practice is unavailable. Add a question below.</p>}<button type="button" className={ui.textBtn} aria-expanded={options} onClick={() => setOptions(!options)}>Options</button>{featured && canLaunchPractice(fresh, available) && <Link className={ui.textBtn} href={launchHref(fresh)}>Start fresh</Link>}</div>
+        <div className={styles.startActions}>{canLaunchPractice(context, available) ? <Link className={ui.btn} data-primary="" href={launchHref(context, featured ? "resume" : "start", featured?.id)}>{featured ? "Resume interview" : "Start interview"}</Link> : <p className={ui.sub}>Practice is unavailable. Add a question below.</p>}<button type="button" className={ui.textBtn} aria-expanded={options} onClick={() => setOptions(!options)}>Options</button>{featured && canLaunchPractice(fresh, available) && <Link className={ui.textBtn} href={launchHref(fresh)}>Start fresh</Link>}</div>
       </div>
       {question && <div className={styles.startPreview}><p className={ui.sub}>{featured ? "Continue with" : "Starts with"}</p><b>{question}</b></div>}
       {options && <section className={styles.inlineOptions} aria-label="Interview options">
@@ -54,5 +54,15 @@ export function DirectStart({ userId, applications, cards, general, maxTopics, f
       {!cards.length ? <p className={ui.sub}>No roles yet. General practice and your own questions are ready below.</p> : <div className={styles.roleList}>{cards.map((c) => <article key={c.applicationId} className={styles.roleRow}><div><b>{c.company} · {c.role}</b><p className={ui.sub}>{c.round ?? "Based on the job"} · {Math.min(maxTopics, c.topics)} topics</p></div><div className={styles.rowActions}><Link className={ui.btn} href={launchHref({ kind: "full", applicationId: c.applicationId }, c.runningId ? "resume" : "start", c.runningId ?? undefined)}>{c.runningId ? "Resume" : "Start"}<span className={styles.srOnly}> {c.company} · {c.role}</span></Link><Link className={ui.textBtn} href={`/app/interview?${new URLSearchParams({ view: "prepare", prep: c.slug, application: c.applicationId! })}`}>Prepare<span className={styles.srOnly}> {c.company} · {c.role}</span></Link></div></article>)}</div>}
     </section>
     {paused.length > 0 && <details className={styles.pausedList}><summary>Paused sessions ({paused.length})</summary>{paused.map((p) => <p key={p.id}><Link className={ui.textBtn} href={launchHref(p.context, "resume", p.id)}>Resume {p.context.kind === "question" ? "question" : "full interview"} · {p.label}</Link></p>)}</details>}
+    {unscoped.length > 0 && <details className={styles.pausedList}><summary>Older company sessions ({unscoped.length})</summary><p className={ui.sub}>These sessions have no recorded role and cannot be resumed safely. Choose a role above to start another interview. Saved answers have not been deleted.</p>{unscoped.map((s) => <LegacyDraft key={s.id} id={s.id} company={s.company} />)}</details>}
   </div>;
+}
+
+function LegacyDraft({ id, company }: { id: string; company: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  function read() {
+    try { setDraft(sessionStorage.getItem(`interview:draft:${id}`) || "No unsent draft was kept in this browser."); }
+    catch { setDraft("This browser could not read the saved draft."); }
+  }
+  return <article><p>{company} · role not recorded</p><button className={ui.textBtn} type="button" onClick={read}>View saved draft</button>{draft !== null && <p style={{ whiteSpace: "pre-wrap" }}>{draft}</p>}</article>;
 }

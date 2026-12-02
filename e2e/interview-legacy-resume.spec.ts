@@ -1,6 +1,6 @@
 import { expect, test } from "./demo";
 
-test("an older shared-question session resumes without inventing a role after another job is added", async ({ demo: page }) => {
+test("an older unscoped company session keeps its draft without resuming or retrying under another role", async ({ demo: page }) => {
   const question = "company:orchard-commerce:role";
   let legacyCreated = false;
   // Reproduce the pre-role schema: old clients omitted applicationId when starting mocks.
@@ -27,13 +27,19 @@ test("an older shared-question session resumes without inventing a role after an
   await page.getByRole("button", { name: "Prepare 1 kit", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/applications\//);
   await page.goto("/app/interview");
-  const resume = page.getByRole("region", { name: "Start practice" }).getByRole("link", { name: "Resume interview", exact: true });
-  await expect(resume).toHaveAttribute("href", new RegExp(`session=${session}`));
-  await resume.click();
-  await expect(answer).toHaveValue("An older shared-company answer with no recorded role.");
-  expect(new URL(page.url()).searchParams.get("application")).toBeNull();
-  await page.getByRole("button", { name: "Pause & leave", exact: true }).click();
-  await page.getByRole("link", { name: "Start fresh", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Resume interview", exact: true })).toHaveCount(0);
+  await page.getByText("Older company sessions (1)", { exact: true }).click();
+  await page.getByRole("button", { name: "View saved draft", exact: true }).click();
+  await expect(page.getByText("An older shared-company answer with no recorded role.", { exact: true })).toBeVisible();
+  // A stale direct bookmark must not reopen the unsafe room or offer its Try again action.
+  await page.goto(`/app/interview?${new URLSearchParams({ q: question, mock: "1", launch: "resume", session: session! })}`);
+  await expect(answer).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
+  await page.goto("/app/interview");
+  const role = page.getByRole("region", { name: "Your interviews" }).getByRole("article").filter({ hasText: "Orchard Commerce · Product Manager, Growth" });
+  await role.getByRole("link", { name: /^Start / }).click();
+  await expect(answer).toBeVisible();
   await expect(answer).toHaveValue("");
   expect(new URL(page.url()).searchParams.get("session")).not.toBe(session);
+  expect(new URL(page.url()).searchParams.get("application")).toBeTruthy();
 });
