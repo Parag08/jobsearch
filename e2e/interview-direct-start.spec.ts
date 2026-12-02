@@ -94,7 +94,7 @@ test("Options are inline, quiet by default, and never request microphone permiss
     const win = window as unknown as { __micCalls: number };
     if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { win.__micCalls++; throw new Error("Microphone must be explicit"); };
   });
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview");
   await page.getByRole("button", { name: "Options", exact: true }).click();
   const options = page.getByRole("region", { name: "Interview options" });
   await expect(options.getByRole("combobox", { name: "Your answers" })).toHaveValue("type");
@@ -109,7 +109,8 @@ test("Options are inline, quiet by default, and never request microphone permiss
 
 for (const width of [320, 390, 768]) test(`direct practice and Notes fit a ${width}px viewport`, async ({ demo: page }) => {
   await page.setViewportSize({ width, height: 844 });
-  await appLink(page, "Interview").click();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Interview", exact: true }).click();
   const start = page.getByRole("link", { name: "Start interview", exact: true });
   await expect(start).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
