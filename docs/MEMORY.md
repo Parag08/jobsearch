@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Company import View Companies race
+
+QA's flaky import E2E (View Companies sometimes showed the pre-import Companies page, e.g. "Last import: Import undone" without the new target) was a product bug. The wizard called `router.replace(?result=1)` straight after `await saveCompanyImport`, while Next was still applying the action's result; a navigation then marks the pending server action discarded, so its revalidation never reached the client router and the next View Companies reused the stale page. The wizard now replaces the URL in an effect after the receipt renders. Rule going forward: never start a router navigation in the same tick a server action resolves - navigate from an effect, or redirect in the action. Reproduced 4/40 under CPU load before the fix; 60/60 and the full import spec 70/70 under the same load after. Parag merges.
+
 ## 2026-12-02 - Pipeline analytics (Overview › Analytics)
 
 Designed first on a canvas ("JobSearch — Pipeline analytics view": desktop, phone, empty state), then built on branch `feat/pipeline-analytics`. New third Overview tab: totals, a Sankey of applied → shortlisted → interviewed → final round → offer with rejected / no reply / withdrawn / waiting branching off at each stage, clickable bands listing their applications, stage-by-stage rates with the biggest drop-off, weekly applications with median days to reply / interview / offer, and shortlist rate by referral / careers page / job board. Range and role-family filters.

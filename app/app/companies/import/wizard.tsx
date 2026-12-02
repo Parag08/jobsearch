@@ -45,7 +45,15 @@ export function ImportWizard({ companies, initialReceipt }: { companies: ImportC
   const heading = useRef<HTMLHeadingElement>(null);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const focusHeading = useRef(false);
+  const showResult = useRef(false);
   useEffect(() => () => { ++readToken.current; worker.current?.terminate(); }, []);
+  // Navigating while the save action is still settling in the router drops its revalidation, so a quick
+  // View Companies would reuse the pre-import Companies page. Move to the result URL once the receipt has rendered.
+  useEffect(() => {
+    if (!receipt || !showResult.current) return;
+    showResult.current = false;
+    router.replace(importPath + "?result=1");
+  }, [receipt, router]);
   useEffect(() => {
     if (focusHeading.current) {
       heading.current?.focus();
@@ -172,8 +180,8 @@ export function ImportWizard({ companies, initialReceipt }: { companies: ImportC
           setFile(undefined);
           setOverrides({});
           attempt.current = null;
+          showResult.current = true;
           setReceipt(result.receipt);
-          router.replace(importPath + "?result=1");
         } else {
           if (result.companies) { setCatalog(result.companies); setFilter(false); }
           setError(result.error ?? "The import could not be saved. Try again.");
