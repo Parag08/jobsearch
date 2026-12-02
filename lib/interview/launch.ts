@@ -7,8 +7,12 @@ export const PREFERENCES_KEY = "jobsearch.mock-interview";
 export const lastPracticeKey = (userId: string) => `jobsearch.interview:last:${userId}`;
 
 /** Quick practice must not depend on the full-interview feature's configuration. */
-export function canLaunchPractice(context: PracticeContext, available: { full: boolean; applications: string[]; questions: string[] }): boolean {
+export function canLaunchPractice(context: PracticeContext, available: { full: boolean; applications: string[]; questions: string[]; questionApplications?: Record<string, string[]> }): boolean {
   if (context.applicationId !== null && !available.applications.includes(context.applicationId)) return false;
+  if (context.kind === "question") {
+    const applications = available.questionApplications?.[context.questionId];
+    if (applications && (context.applicationId === null || !applications.includes(context.applicationId))) return false;
+  }
   return context.kind === "full" ? available.full : available.questions.includes(context.questionId);
 }
 

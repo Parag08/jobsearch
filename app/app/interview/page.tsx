@@ -40,11 +40,13 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   ]);
   const liveApps = apps.filter((a) => a.closedReason === null);
   const questionApplications = Object.fromEntries(storedQuestions.map((q) => [`role:${q.id}`, q.applicationId]));
+  // Only a known owned session may resume an old company question without a recorded role.
+  const legacyResume = params.mock === "1" && params.launch === "resume" && !params.application ? quickSessions.find((s) => s.id === params.session && s.questionId === params.q && s.applicationId === null) : undefined;
   // Shared templates remain available in each role's Prepare view. Never silently choose
   // between two jobs at one company for a shared template on the landing page.
   const activeCompanyQuestions = companyQuestions.filter((q) => q.id.startsWith("role:") ? liveApps.some((app) => app.id === questionApplications[q.id]) : liveApps.some((app) => companySlug(app.company) === companySlug(q.company)));
-  const company = activeCompanyQuestions.filter((q) => q.id.startsWith("role:") || companyPracticeApplication(q.company, liveApps, params.application) !== null);
-  for (const q of company) if (!questionApplications[q.id]) questionApplications[q.id] = companyPracticeApplication(q.company, liveApps, params.application) ?? "";
+  const company = activeCompanyQuestions.filter((q) => q.id.startsWith("role:") || q.id === legacyResume?.questionId || companyPracticeApplication(q.company, liveApps, params.application) !== null);
+  for (const q of company) if (q.id === legacyResume?.questionId) questionApplications[q.id] = ""; else if (!questionApplications[q.id]) questionApplications[q.id] = companyPracticeApplication(q.company, liveApps, params.application) ?? "";
   const allQuestions = [...questionBank.questions, ...activeCompanyQuestions, ...custom];
   const validApplication = (id: string | null) => id === null || liveApps.some((app) => app.id === id);
   const labelFor = (id: string | null) => { const card = cards.find((c) => c.applicationId === id); return card ? `${card.company} · ${card.role}` : "General practice"; };
@@ -55,8 +57,17 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const plan = settings && general ? await fullPlanFor(db, userId, null, settings) : null;
   const bullets = projects.flatMap((p) => p.bullets);
   const evidenced = [...new Set(bullets.flatMap((b) => matchCompetencies(`${b.text} ${b.skills.join(" ")}`).map((m) => m.competency)))];
+  const launchQuestions = allQuestions.map((q) => {
+    let applicationIds: string[] | undefined;
+    if (q.id.startsWith("role:")) applicationIds = [questionApplications[q.id]];
+    else if ("company" in q && typeof q.company === "string") {
+      const slug = companySlug(q.company);
+      applicationIds = liveApps.filter((app) => companySlug(app.company) === slug).map((app) => app.id);
+    }
+    return { id: q.id, text: q.text, ...(applicationIds ? { applicationIds } : {}) };
+  });
   return <PreparationWorkspace><div className={styles.workspace}>
-    <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={allQuestions.map((q) => ({ id: q.id, text: q.text }))} paused={paused} />
+    <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={launchQuestions} paused={paused} />
     <nav className={ui.tabs} aria-label="Practice" data-prep-chrome="">
       <Link className={ui.tab} href="/app/interview" aria-current={!params.tab || params.tab === "behavioural" ? "page" : undefined}>Questions</Link><Link className={ui.tab} href="/app/interview?prep=general&tab=technical" aria-current={params.tab === "technical" ? "page" : undefined}>Technical</Link><Link className={ui.tab} href="/app/interview?prep=general&tab=casing" aria-current={params.tab === "casing" ? "page" : undefined}>Cases</Link>
     </nav>

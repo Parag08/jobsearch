@@ -20,6 +20,12 @@ describe("direct interview entry", () => {
     expect(companyPracticeApplication("Kestrel AI", applications)).toBe("other");
     expect(companyPracticeApplication("Removed company", applications)).toBeNull();
   });
+  it("does not start fresh with an ambiguous legacy company context or another role's question", () => {
+    const available = { full: true, applications: ["one", "two"], questions: ["company:q", "role:q"], questionApplications: { "company:q": ["one", "two"], "role:q": ["one"] } };
+    expect(canLaunchPractice({ kind: "question", questionId: "company:q", applicationId: null }, available)).toBe(false);
+    expect(canLaunchPractice({ kind: "question", questionId: "company:q", applicationId: "two" }, available)).toBe(true);
+    expect(canLaunchPractice({ kind: "question", questionId: "role:q", applicationId: "two" }, available)).toBe(false);
+  });
   it("defaults to general practice and drops deleted or closed contexts", () => {
     for (const value of [null, "broken", "{}", JSON.stringify({ kind: "full", applicationId: "deleted" }), JSON.stringify({ kind: "question", questionId: "deleted", applicationId: null })]) {
       expect(readLastPractice(value, contexts)).toEqual({ kind: "full", applicationId: null });
