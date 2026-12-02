@@ -55,6 +55,14 @@ test("Cases opens a case, accepts a typed answer, and saves the scored debrief",
   await page.reload();
   await expect(score).toBeVisible();
   await expect(interview.getByText(answer, { exact: true })).toBeVisible();
+
+  const result = (await score.innerText()).trim();
+  await page.getByRole("link", { name: "All cases" }).click();
+  const caseCard = page.getByRole("link", { name: /Ledgerline: which software company to buy/ });
+  await expect(caseCard).toContainText(`Best ${result} · 1 attempt`);
+  await caseCard.click();
+  await expect(score).toHaveText(result);
+  await expect(interview.getByText(answer, { exact: true })).toBeVisible();
 });
 
 test("a custom question can be rehearsed in a single-question mock", async ({ demo: page }) => {

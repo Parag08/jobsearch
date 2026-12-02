@@ -28,6 +28,8 @@ Review follow-up: all question-material drafts share one navigation guard outsid
 
 Merged `main` into the list-query-bounds branch, preserving both the repository-query work and the middleware session-cookie update. The follow-up merge with the MCP skills update likewise resolved only a work-log conflict and retained both notes. PR #68 goes to QA before review.
 
+QA added coverage for the case list score and reopened debrief, and for fetching an older role interview after newer unrelated interviews fill the global recent-transcript window.
+
 ## 2026-11-29 - Skills over MCP
 
 The 2026-07-28 MCP path serves application events, interview-round prep and weekly review as static skills. The legacy handshake and tool payloads are unchanged. The [MCP guide](MCP.md#skills-over-mcp) explains how to publish another skill.
