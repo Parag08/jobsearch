@@ -2,7 +2,8 @@
 
 Written 2026-11-20, from Parag: "there's no clear workflow from leads generated, to shortlisted,
 to the tracker... I want it to flow very naturally." This is the design; ROADMAP items are at
-the end.
+the end. This document describes the original flow. Today uses safe application kits instead
+of fetching a posting and building a CV when a role is picked; see [Daily sourcing](MCP.md#daily-sourcing).
 
 ## The path a user should walk
 
@@ -84,8 +85,8 @@ The CV costs nothing. The letter is one premium call, and only if the user asks 
 The demo keeps answering from `lib/demo/canned.ts`.
 
 ## Build order (ROADMAP ids to assign)
-1. **Save to pipeline** (steps 2-3) - **shipped 2026-11-20** (`lib/services/save-to-pipeline.ts`,
-   `lib/watchlist/posting.ts`; the "why it scored" line is still to do): keep or refetch posting text per ATS, the action, the
+1. **Save to pipeline** (steps 2-3) - **shipped 2026-11-20; replaced by safe application kits**:
+   keep or refetch posting text per ATS, the action, the
    watchlist row states, auto-build CV. *Done when:* one click on a watchlist role opens an
    application with its requirements read and a CV built, and the role shows In pipeline.
 2. **Apply strip** (steps 4-5) - **shipped 2026-11-20**: Save to pipeline became **Apply**, which
