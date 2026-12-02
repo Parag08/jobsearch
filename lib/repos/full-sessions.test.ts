@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { FakeDb } from "./fake-db";
-import { LIST_LIMIT } from "./db";
+import { HISTORY_LIMIT, LIST_LIMIT } from "./db";
 import { createFullSession, discardFullSession, finishFullSession, getFullSession, listFullSessions, listFullSessionsForEval, listFullSessionSummaries, saveFullSession } from "./full-sessions";
 import { startFull } from "../interview/full-session";
 import type { FullPlan } from "../interview/full-plan";
@@ -45,6 +45,20 @@ describe("full sessions repo", () => {
     }]);
   });
 
+  it("caps recent full transcripts without cutting older reports from application history", async () => {
+    const db = new FakeDb();
+    const old = await createFullSession(db, "u1", session);
+    await db.from("interview_full_sessions").insert(Array.from({ length: HISTORY_LIMIT }, () => ({
+      user_id: "u1", application_id: "other", status: "running", session,
+      created_at: "2099-01-01T00:00:00Z",
+    })));
+
+    const recent = await listFullSessions(db, "u1");
+    expect(recent).toHaveLength(HISTORY_LIMIT);
+    expect(recent.every((row) => row.applicationId === "other")).toBe(true);
+    expect(await listFullSessions(db, "u1", "app1")).toEqual([old]);
+  });
+
   it("creates, saves in place, finishes and lists newest first per user", async () => {
     const db = new FakeDb();
     const s = await createFullSession(db, "u1", session);
@@ -63,9 +77,11 @@ describe("full sessions repo", () => {
       perTopic: [{ topicId: "t1", verdict: "held", note: "n" }],
       moments: [{ topicId: "t1", quote: "q", better: "b" }],
       model: "m",
+      reportDetails: { durationSeconds: 21, voice: null, saidNotWritten: ["77%"] },
     });
     const done = await getFullSession(db, "u1", s.id);
     expect(done).toMatchObject({ status: "done", overall: 3.3, perTopic: [{ topicId: "t1" }], moments: [{ quote: "q" }], model: "m" });
+    expect(done?.reportDetails).toEqual({ durationSeconds: 21, voice: null, saidNotWritten: ["77%"] });
 
     expect(await getFullSession(db, "u2", s.id)).toBeNull();
     expect(await listFullSessions(db, "u1", "app1")).toHaveLength(1);

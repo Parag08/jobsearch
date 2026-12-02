@@ -35,7 +35,6 @@ test("workspace pages have one main title without repeating navigation in an eye
   for (const [nav, title, eyebrow] of [
     ["Overview", "Follow up with 1 person", /^Overview$/i],
     ["Pipeline", "Applications", /^Pipeline$/i],
-    ["Interview", "Interview prep", /^Interview$/i],
     ["Today", "Roles to review", /^(Watchlist|Today)(\s*\/.*)?$/i],
     ["Companies", "Target companies", /^Companies(\s*\/.*)?$/i],
     ["Network", "Network", /^Network$/i],
@@ -48,6 +47,10 @@ test("workspace pages have one main title without repeating navigation in an eye
       await expect(main.getByRole("paragraph").filter({ hasText: eyebrow })).toHaveCount(0);
     });
   }
+
+  await appLink(page, "Interview").click();
+  await expect(main.getByRole("combobox", { name: "Preparing for" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Interview prep" })).toHaveCount(0);
 
   await page.goto("/app/settings/sourcing");
   await expect(page).toHaveURL("/app/settings");

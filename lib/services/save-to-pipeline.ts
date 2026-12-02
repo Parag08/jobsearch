@@ -12,9 +12,6 @@ interface ReadPostingDeps {
 /** The application's external_ref for a sourced role, so it is found again. */
 export const sourcedRef = (jobId: string) => `sourced:${jobId}`;
 
-/** The sourced role id behind an application's external_ref, or null for any other ref. */
-export const sourcedJobIdOf = (ref: string | null): string | null => (ref?.startsWith("sourced:") ? ref.slice("sourced:".length) : null);
-
 /**
  * Read an application's posting from the page: the pasted text (stored first, so a failed read
  * keeps it), or the text already kept when none is pasted. Builds the CV once read. Never

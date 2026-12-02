@@ -44,7 +44,7 @@ describe("GeminiLlm.extractJd", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=KEY123",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=KEY123",
     );
     expect(calls[0].init.method).toBe("POST");
     const headers = new Headers(calls[0].init.headers);
@@ -60,6 +60,7 @@ describe("GeminiLlm.extractJd", () => {
     await llm.extractJd("raw jd");
     expect(calls[0].url).toContain("/models/gemini-2.5-flash-lite:generateContent");
     expect(llm.model).toBe("gemini-2.5-flash-lite");
+    expect(JSON.parse(String(calls[0].init.body)).generationConfig).toHaveProperty("temperature", 0);
   });
 
   it("sends the JD prompt as a user turn and asks for application/json output", async () => {
@@ -73,7 +74,8 @@ describe("GeminiLlm.extractJd", () => {
     expect(body.contents[0].parts[0].text).toContain("We are hiring a PM at Grab.");
     expect(body.contents[0].parts[0].text).toContain('"sectorPath"');
     expect(body.generationConfig.responseMimeType).toBe("application/json");
-    expect(body.generationConfig.temperature).toBe(0);
+    expect(body.generationConfig).not.toHaveProperty("temperature");
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
     expect(typeof body.generationConfig.maxOutputTokens).toBe("number");
   });
 
@@ -90,7 +92,8 @@ describe("GeminiLlm.extractJd", () => {
   });
 
   it("captures usage from usageMetadata and notifies onUsage listeners", async () => {
-    const { fetch } = stubFetch(json(geminiBody(JSON.stringify(jd), 901, 151)));
+    const body = geminiBody(JSON.stringify(jd), 901, 151);
+    const { fetch } = stubFetch(json({ ...body, usageMetadata: { ...body.usageMetadata, thoughtsTokenCount: 20, totalTokenCount: 1072 } }));
     const llm = new GeminiLlm({ apiKey: "k", fetch });
     const seen: unknown[] = [];
     llm.onUsage((u) => seen.push(u));
@@ -98,7 +101,7 @@ describe("GeminiLlm.extractJd", () => {
 
     const { value, usage } = await llm.extractJdMeasured("raw");
     expect(value).toEqual(jd);
-    expect(usage).toEqual({ tokensIn: 901, tokensOut: 151, model: "gemini-2.0-flash" });
+    expect(usage).toEqual({ tokensIn: 901, tokensOut: 171, model: "gemini-3.6-flash" });
     expect(llm.lastUsage).toEqual(usage);
     expect(seen).toEqual([usage]);
   });
@@ -158,6 +161,6 @@ describe("GeminiLlm.summarizeNode", () => {
     expect(body.generationConfig.responseMimeType).toBeUndefined();
     expect(body.contents[0].parts[0].text).toContain('{"id":"it-ai-singapore"}');
     expect(body.generationConfig.maxOutputTokens).toBeLessThanOrEqual(250);
-    expect(llm.lastUsage).toEqual({ tokensIn: 300, tokensOut: 40, model: "gemini-2.0-flash" });
+    expect(llm.lastUsage).toEqual({ tokensIn: 300, tokensOut: 40, model: "gemini-3.6-flash" });
   });
 });

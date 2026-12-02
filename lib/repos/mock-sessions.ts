@@ -8,13 +8,13 @@ import { LIST_LIMIT, many, one, oneOrNull, RepoError, type DbClient } from "./db
  */
 const TABLE = "interview_mock_sessions";
 
-/** Abandoned interviews (closed tab, no feedback) are cleared when a newer one starts. */
+/** Abandoned running interviews are cleared; completed unscored transcripts are user data. */
 const STALE_MS = 24 * 60 * 60 * 1000;
 
 export async function createMockSession(db: DbClient, userId: string, session: MockSession, nowIso: string): Promise<string> {
-  const stale = (await many(db.from(TABLE).select("id,created_at,updated_at").eq("user_id", userId)
+  const stale = (await many(db.from(TABLE).select("id,status,created_at,updated_at").eq("user_id", userId)
     .order("updated_at").limit(LIST_LIMIT), TABLE, "list")).filter(
-    (r) => Date.parse(r.updated_at ?? r.created_at ?? nowIso) < Date.parse(nowIso) - STALE_MS,
+    (r) => r.status !== "done" && Date.parse(r.updated_at ?? r.created_at ?? nowIso) < Date.parse(nowIso) - STALE_MS,
   );
   for (const r of stale) await deleteMockSession(db, userId, r.id);
   const row = await one(

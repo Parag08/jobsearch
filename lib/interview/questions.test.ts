@@ -30,6 +30,14 @@ describe("parseQuestionBank", () => {
       parseQuestionBank({ _readme: ["hello"], groups: [], questions: [] }),
     ).not.toThrow();
   });
+
+  it("preserves firm-specific advice on questions", () => {
+    const { questions } = parseQuestionBank({
+      groups: [{ id: "g", label: "G" }],
+      questions: [{ id: "q", group: "g", competency: "c", text: "a", firms: ["bain"], lookFor: "x", bain: "Quantify the impact." }],
+    });
+    expect(questions[0].bain).toBe("Quantify the impact.");
+  });
 });
 
 describe("the shipped question bank", () => {
