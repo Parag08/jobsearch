@@ -112,6 +112,24 @@ describe("settings service", () => {
 
 describe("loadCatalog", () => {
   const body = { data: [{ id: "a/b", name: "B", type: "language", pricing: { input: "0.000001", output: "0.000002" }, model_eligibility: { status: "eligible" } }] };
+  function slowCatalog(url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
+    if (!String(url).includes("include_availability")) return Promise.resolve(new Response(JSON.stringify(body)));
+    return delayedCatalog(url, init);
+  }
+  function delayedCatalog(_url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(new Response(JSON.stringify(body))), 100);
+      init?.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(init.signal!.reason); }, { once: true });
+    });
+  }
+  it("does not block settings on a stalled public catalogue", async () => {
+    expect(await loadCatalog(undefined, delayedCatalog as typeof fetch, 1)).toEqual({ models: [], eligibilityKnown: false });
+  });
+  it("times out the keyed lookup and still tries the public catalogue", async () => {
+    const c = await loadCatalog("k", slowCatalog as typeof fetch, 1);
+    expect(c.models).toHaveLength(1);
+    expect(c.eligibilityKnown).toBe(false);
+  });
   it("asks with the key for this plan's eligibility", async () => {
     const calls: { url: string; auth: string | null }[] = [];
     const fetch = (async (url: string, init?: RequestInit) => {

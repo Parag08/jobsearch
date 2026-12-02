@@ -46,17 +46,26 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const company = activeCompanyQuestions.filter((q) => q.id.startsWith("role:") || companyPracticeApplication(q.company, liveApps, params.application) !== null);
   for (const q of company) if (!questionApplications[q.id]) questionApplications[q.id] = companyPracticeApplication(q.company, liveApps, params.application) ?? "";
   const allQuestions = [...questionBank.questions, ...activeCompanyQuestions, ...custom];
-  // These sessions predate saved roles. Never rebuild their prompts from a current job.
+  // Shared legacy templates have no saved role. Prepared role IDs are different:
+  // their stored question records identify the exact job without guessing.
   const unscoped = quickSessions.flatMap((s) => {
+    if (s.questionId.startsWith("role:") && activeCompanyQuestions.some((q) => q.id === s.questionId)) return [];
     const question = s.applicationId === null ? activeCompanyQuestions.find((q) => q.id === s.questionId) : null;
-    return question ? [{ id: s.id, company: question.company }] : [];
+    if (question) return [{ id: s.id, company: question.company }];
+    // Draft recovery must not depend on a company's jobs still being open.
+    if (s.applicationId === null && (s.questionId.startsWith("company:") || s.questionId.startsWith("role:"))) {
+      const slug = s.questionId.split(":")[1];
+      const app = apps.find((app) => s.questionId.startsWith("role:") ? app.id === questionApplications[s.questionId] : companySlug(app.company) === slug);
+      return [{ id: s.id, company: app?.company ?? "Company practice" }];
+    }
+    return [];
   });
   const unscopedIds = new Set(unscoped.map((s) => s.id));
   const validApplication = (id: string | null) => id === null || liveApps.some((app) => app.id === id);
   const labelFor = (id: string | null) => { const card = cards.find((c) => c.applicationId === id); return card ? `${card.company} · ${card.role}` : "General practice"; };
   const paused: PausedPractice[] = [
     ...fullSessions.filter((s) => settings && s.status === "running" && validApplication(s.applicationId) && (s.applicationId === null || cards.some((card) => card.applicationId === s.applicationId))).map((s): PausedPractice => ({ id: s.id, context: { kind: "full", applicationId: s.applicationId }, label: labelFor(s.applicationId), updatedAt: s.updatedAt })),
-    ...quickSessions.filter((s) => !unscopedIds.has(s.id) && allQuestions.some((q) => q.id === s.questionId) && validApplication(s.applicationId)).map((s): PausedPractice => ({ id: s.id, context: { kind: "question", questionId: s.questionId, applicationId: s.applicationId }, label: allQuestions.find((q) => q.id === s.questionId)!.text, updatedAt: s.updatedAt })),
+    ...quickSessions.filter((s) => !unscopedIds.has(s.id) && allQuestions.some((q) => q.id === s.questionId) && validApplication(s.applicationId)).map((s): PausedPractice => ({ id: s.id, context: { kind: "question", questionId: s.questionId, applicationId: s.applicationId ?? questionApplications[s.questionId] ?? null }, label: allQuestions.find((q) => q.id === s.questionId)!.text, updatedAt: s.updatedAt })),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const plan = settings && general ? await fullPlanFor(db, userId, null, settings) : null;
   const bullets = projects.flatMap((p) => p.bullets);

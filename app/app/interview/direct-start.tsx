@@ -54,7 +54,7 @@ export function DirectStart({ userId, applications, cards, general, maxTopics, f
       {!cards.length ? <p className={ui.sub}>No roles yet. General practice and your own questions are ready below.</p> : <div className={styles.roleList}>{cards.map((c) => <article key={c.applicationId} className={styles.roleRow}><div><b>{c.company} · {c.role}</b><p className={ui.sub}>{c.round ?? "Based on the job"} · {Math.min(maxTopics, c.topics)} topics</p></div><div className={styles.rowActions}><Link className={ui.btn} href={launchHref({ kind: "full", applicationId: c.applicationId }, c.runningId ? "resume" : "start", c.runningId ?? undefined)}>{c.runningId ? "Resume" : "Start"}<span className={styles.srOnly}> {c.company} · {c.role}</span></Link><Link className={ui.textBtn} href={`/app/interview?${new URLSearchParams({ view: "prepare", prep: c.slug, application: c.applicationId! })}`}>Prepare<span className={styles.srOnly}> {c.company} · {c.role}</span></Link></div></article>)}</div>}
     </section>
     {paused.length > 0 && <details className={styles.pausedList}><summary>Paused sessions ({paused.length})</summary>{paused.map((p) => <p key={p.id}><Link className={ui.textBtn} href={launchHref(p.context, "resume", p.id)}>Resume {p.context.kind === "question" ? "question" : "full interview"} · {p.label}</Link></p>)}</details>}
-    {unscoped.length > 0 && <details className={styles.pausedList}><summary>Older company sessions ({unscoped.length})</summary><p className={ui.sub}>These sessions have no recorded role and cannot be resumed safely. Choose a role above to start another interview. Saved answers have not been deleted.</p>{unscoped.map((s) => <LegacyDraft key={s.id} id={s.id} company={s.company} />)}</details>}
+    {unscoped.length > 0 && <details className={styles.pausedList}><summary>Older company sessions ({unscoped.length})</summary><p className={ui.sub}>These sessions have no recorded or active role and cannot be resumed safely. Choose a role above to start another interview. Saved answers have not been deleted.</p>{unscoped.map((s) => <LegacyDraft key={s.id} id={s.id} company={s.company} />)}</details>}
   </div>;
 }
 
@@ -64,5 +64,5 @@ function LegacyDraft({ id, company }: { id: string; company: string }) {
     try { setDraft(sessionStorage.getItem(`interview:draft:${id}`) || "No unsent draft was kept in this browser."); }
     catch { setDraft("This browser could not read the saved draft."); }
   }
-  return <article><p>{company} · role not recorded</p><button className={ui.textBtn} type="button" onClick={read}>View saved draft</button>{draft !== null && <p style={{ whiteSpace: "pre-wrap" }}>{draft}</p>}</article>;
+  return <article><p>{company} · role unavailable</p><button className={ui.textBtn} type="button" onClick={read}>View saved draft</button>{draft !== null && <p style={{ whiteSpace: "pre-wrap" }}>{draft}</p>}</article>;
 }
