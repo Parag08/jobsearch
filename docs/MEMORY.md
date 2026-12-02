@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Interview interim dictation
+
+In direct full and single-question rooms, Pause & leave wrote the visible answer, then speech teardown cleared interim words before the room's exit flush overwrote the saved draft. Both rooms now retain the exact saved text in the in-memory draft before stopping recognition. The browser regression checks that finalized and interim dictation both survive Resume on desktop and touch phone. This is separate from #88's navigation fix.
+
 ## 2026-12-02 - Pipeline analytics (Overview › Analytics)
 
 Designed first on a canvas ("JobSearch — Pipeline analytics view": desktop, phone, empty state), then built on branch `feat/pipeline-analytics`. New third Overview tab: totals, a Sankey of applied → shortlisted → interviewed → final round → offer with rejected / no reply / withdrawn / waiting branching off at each stage, clickable bands listing their applications, stage-by-stage rates with the biggest drop-off, weekly applications with median days to reply / interview / offer, and shortlist rate by referral / careers page / job board. Range and role-family filters.

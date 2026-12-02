@@ -741,12 +741,15 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, preferencesReady]);
   function saveAndLeave() {
+    const keep = `${draftRef.current} ${interimRef.current}`.trim();
     try {
       if (sessionIdRef.current) {
-        sessionStorage.setItem(`interview:draft:${sessionIdRef.current}`, `${draftRef.current} ${interimRef.current}`.trim());
+        sessionStorage.setItem(`interview:draft:${sessionIdRef.current}`, keep);
         sessionStorage.setItem(`interview:clock:${sessionIdRef.current}`, String(clockRef.current));
       }
     } catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
+    draftRef.current = keep;
+    setDraft(keep);
     stopListening(); stopSpeaking(); onClose();
   }
 
