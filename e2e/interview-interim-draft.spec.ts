@@ -3,7 +3,7 @@ import { expect, test } from "./demo";
 for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", () => {
   test.use({ viewport: { width: phone ? 390 : 1280, height: 844 }, hasTouch: phone, isMobile: phone });
 
-  for (const full of [false, true]) test(`Pause & leave keeps interim dictation in a ${full ? "full" : "single-question"} interview`, async ({ demo: page }) => {
+  for (const full of [false, true]) for (const interimOnly of [false, true]) test(`Pause & leave keeps ${interimOnly ? "interim-only" : "interim"} dictation in a ${full ? "full" : "single-question"} interview`, async ({ demo: page }) => {
     await page.addInitScript(() => {
       (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = class {
         onresult: ((event: unknown) => void) | null = null;
@@ -31,9 +31,9 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     const speak = (transcript: string, isFinal: boolean) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent("test-speech", { detail })), { transcript, isFinal });
     const final = "I first spoke to the team.";
     const interim = "We agreed to run a short pilot.";
-    await speak(final, true);
+    if (!interimOnly) await speak(final, true);
     await speak(interim, false);
-    const draft = `${final} ${interim}`;
+    const draft = interimOnly ? interim : `${final} ${interim}`;
     await expect(answer).toHaveValue(draft);
 
     const pause = page.getByRole("button", { name: "Pause & leave", exact: true });

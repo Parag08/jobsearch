@@ -15,6 +15,8 @@ Run a file or filter by behavior with `npm run test:e2e -- e2e/interview.spec.ts
 
 Interview navigation regressions retain interim dictation through Back/resume in both rooms. Legacy coverage creates a pre-role company mock, adds a second job, and verifies its draft stays readable without unsafe Resume/Try again; a fresh explicitly scoped role interview still starts. Full-room helpers wait for the joined session URL before advancing the fake clock: the preparation page also has a Your answer field.
 
+The [interim draft regression](../e2e/interview-interim-draft.spec.ts) checks that Pause & leave → Resume restores the exact draft in the same full or single-question room on desktop and phone, both with and without a finalized speech result.
+
 ## Screen map
 
 | Screen | What it is for | Browser check |
