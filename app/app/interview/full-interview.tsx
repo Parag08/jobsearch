@@ -93,7 +93,14 @@ export function FullInterview({
   const params = useSearchParams();
   const direct = Boolean(params.get("launch"));
   const directLanding = direct && params.get("view") !== "prepare";
-  const exit = () => { router.push(directLanding ? "/app/interview" : `/app/interview?${new URLSearchParams(questionBase)}`); router.refresh(); };
+  const exit = () => {
+    if (directLanding) {
+      window.location.assign("/app/interview");
+      return;
+    }
+    router.push(`/app/interview?${new URLSearchParams(questionBase)}`);
+    router.refresh();
+  };
   const [preferencesReady, setPreferencesReady] = useState(false);
   const joined = useRef(false);
   const micAllowed = useRef(false);

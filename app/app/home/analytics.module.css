@@ -271,14 +271,46 @@
 .stepNote { font-size: 0.8125rem; color: var(--ink-soft); }
 .stepNote[data-drop] { color: var(--stale-text); }
 
+/* Week chart: y labels in their own column, gridlines behind the bars (recessive hairlines). */
+.weekChart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 6px;
+}
+.yAxis {
+  position: relative;
+  height: 160px;
+  min-width: 1.5ch;
+  font-size: 0.6875rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.yAxis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  line-height: 1;
+}
 .weeks {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 4px;
   height: 160px;
   border-bottom: 1px solid var(--line-strong);
 }
+.gridline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
 .week {
+  position: relative;
   flex: 1 1 0;
   height: 100%;
   display: flex;
@@ -296,6 +328,7 @@
 }
 .week[data-now] > span { background: var(--accent); }
 .weekAxis {
+  grid-column: 2;
   display: flex;
   justify-content: space-between;
   font-size: 0.6875rem;
