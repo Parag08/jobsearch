@@ -13,7 +13,7 @@ Playwright builds Next.js once and runs separate processes at `localhost:3100` a
 
 Run a file or filter by behavior with `npm run test:e2e -- e2e/interview.spec.ts` or `npm run test:e2e -- -g "Today"`; add `--headed` to see Chromium. CI uploads the HTML report, including screenshots, videos and traces for unexpected failures. The known transcript regression also attaches its screenshot. Add tests by following the screen's primary action through to a visible result, and check reload or a connected screen for persisted writes. Do not share a demo session or make tests depend on execution order.
 
-Interview navigation regressions retain interim dictation through Back/resume in both rooms. Legacy coverage creates a pre-role company mock, adds a second job, and verifies its draft stays readable without unsafe Resume/Try again; a fresh explicitly scoped role interview still starts. Full-room helpers wait for the joined session URL before advancing the fake clock: the preparation page also has a Your answer field.
+Interview navigation regressions retain interim dictation through Back/resume in both rooms. Legacy coverage creates a pre-role shared company mock, adds a second job, and verifies its draft stays readable without unsafe Resume/Try again, including after both jobs close. An older prepared role-question mock resumes its exact recorded job, transcript and draft, rejects a mismatched job, and retains a readable draft after closure. Full-room helpers wait for the joined session URL before advancing the fake clock: the preparation page also has a Your answer field.
 
 ## Screen map
 
