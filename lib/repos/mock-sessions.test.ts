@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FakeDb } from "./fake-db";
-import { createMockSession, deleteMockSession, getMockSession, saveMockSession } from "./mock-sessions";
+import { createMockSession, deleteMockSession, getMockSession, listMockSessionSummaries, saveMockSession } from "./mock-sessions";
 import { startMock, closeMock } from "../interview/mock";
 
 const T0 = "2026-11-27T00:00:00.000Z";
@@ -26,12 +26,24 @@ describe("mock sessions", () => {
     expect(await getMockSession(db, "u1", id)).toBeNull();
   });
 
-  it("clear a user's abandoned interviews when a new one starts", async () => {
+  it("starting fresh preserves older unfinished interviews until explicitly discarded", async () => {
     const db = new FakeDb();
     const old = await createMockSession(db, "u1", session(), T0);
     const other = await createMockSession(db, "u2", session(), T0);
     await createMockSession(db, "u1", session(), "2026-11-28T01:00:00.000Z");
-    expect(await getMockSession(db, "u1", old)).toBeNull();
+    expect(await getMockSession(db, "u1", old)).not.toBeNull();
     expect(await getMockSession(db, "u2", other)).not.toBeNull();
+  });
+
+  it("lists resumable question contexts newest first without leaking other users or transcripts", async () => {
+    const db = new FakeDb();
+    const old = await createMockSession(db, "u1", session(), T0);
+    const scoped = { ...session(), applicationId: "app-two" };
+    const recent = await createMockSession(db, "u1", scoped, "2026-11-29T00:00:00.000Z");
+    await createMockSession(db, "u2", session(), "2026-11-30T00:00:00.000Z");
+    expect(await listMockSessionSummaries(db, "u1")).toEqual([
+      { id: recent, questionId: "q1", applicationId: "app-two", status: "running", updatedAt: "2026-11-29T00:00:00.000Z" },
+      { id: old, questionId: "q1", applicationId: null, status: "running", updatedAt: T0 },
+    ]);
   });
 });

@@ -27,6 +27,7 @@ import { interviewRequest } from "./request";
 import { InterviewAvatar } from "./interview-avatar";
 import { questionPracticeHref } from "@/lib/interview/question-link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { interviewPreferences, lastPracticeKey } from "@/lib/interview/launch";
 
 /**
  * The full mock interview (docs/FULL-INTERVIEW.md): one application's round, many topics, one
@@ -79,7 +80,9 @@ export function FullInterview({
   maxTopics,
   questionBase,
   turn,
+  userId,
 }: {
+  userId?: string;
   card: FullInterviewCard;
   maxTopics: number;
   questionBase: Record<string, string>;
@@ -88,13 +91,17 @@ export function FullInterview({
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const exit = () => router.push(`/app/interview?${new URLSearchParams(questionBase)}`);
+  const direct = Boolean(params.get("launch"));
+  const exit = () => { router.push(direct ? "/app/interview" : `/app/interview?${new URLSearchParams(questionBase)}`); router.refresh(); };
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const joined = useRef(false);
+  const micAllowed = useRef(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const reportOpened = useRef<string | null>(null);
   const questionHref = (id: string) => questionPracticeHref(questionBase, id);
   const [tone, setTone] = useState<Tone>("neutral");
-  const [voice, setVoice] = useState(true);
+  const [voice, setVoice] = useState(false);
   const [handsFree, setHandsFree] = useState(true);
   const [lang, setLang] = useState("en-US");
   const [canListen, setCanListen] = useState(false);
@@ -157,14 +164,14 @@ export function FullInterview({
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
     try {
-      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<{ tone: Tone; voice: boolean; handsFree: boolean; lang: string }> | null;
-      if (saved?.tone && TONES.includes(saved.tone)) setTone(saved.tone);
-      if (typeof saved?.voice === "boolean") setVoice(saved.voice);
-      if (typeof saved?.handsFree === "boolean") setHandsFree(saved.handsFree);
-      if (saved?.lang && LANGS.some((l) => l.id === saved.lang)) setLang(saved.lang);
+      const saved = interviewPreferences(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null"));
+      setTone(saved.tone); setVoice(saved.voice); setHandsFree(saved.handsFree);
+      if (LANGS.some((l) => l.id === saved.lang)) setLang(saved.lang);
+      typingRef.current = saved.input === "type"; setTyping(typingRef.current);
     } catch {
       /* defaults are fine */
     }
+    setPreferencesReady(true);
     const off = onSpeakingChange((on) => {
       setSpeaking(on);
       const l = latency.current;
@@ -264,6 +271,7 @@ export function FullInterview({
   }
 
   function startListening() {
+    if (direct && !micAllowed.current) return;
     const Ctor = recognitionCtor();
     if (!Ctor || typingRef.current || listeningRef.current) return;
     stopSpeaking();
@@ -355,10 +363,21 @@ export function FullInterview({
     setSession(s);
     sessionRef.current = s;
     idRef.current = id;
-    setStartedAt(Date.now());
-    clockRef.current = 0;
-    setClock(0);
-    try { setDraft(sessionStorage.getItem(`interview:full:${id}`) ?? ""); } catch { /* storage unavailable */ }
+    let elapsed = 0;
+    try {
+      const kept = Number(sessionStorage.getItem(`interview:full-clock:${id}`));
+      if (Number.isFinite(kept) && kept >= 0 && kept <= 604800) elapsed = kept;
+      setDraft(sessionStorage.getItem(`interview:full:${id}`) ?? "");
+      if (userId) localStorage.setItem(lastPracticeKey(userId), JSON.stringify({ kind: "full", applicationId: card.applicationId }));
+    } catch { /* Storage is a convenience; server turns remain authoritative. */ }
+    setStartedAt(Date.now() - elapsed * 1000);
+    clockRef.current = elapsed; setClock(elapsed);
+    pausedRef.current = false; setPaused(false); setShowTranscript(false); reportOpened.current = null;
+    if (direct) {
+      const query = new URLSearchParams(window.location.search);
+      query.set("launch", "resume"); query.set("session", id); query.delete("report");
+      window.history.replaceState(null, "", `/app/interview?${query}`);
+    }
     setDebrief(null);
     const last = [...s.turns].reverse().find((t) => t.role === "interviewer");
     if (s.status === "running" && last) void interviewerSays(greet && voice ? `${GREETING} ${last.text}` : last.text);
@@ -383,7 +402,7 @@ export function FullInterview({
     primeAudio();
     setError(null);
     setBusy("start");
-    const r = await interviewRequest(resumeFullAction(id));
+    const r = await interviewRequest(resumeFullAction(id, card.applicationId));
     setBusy(null);
     if (r.error || !r.session || !r.sessionId) return setError(r.error ?? "Could not resume.");
     enter(r.sessionId, r.session, false);
@@ -561,6 +580,16 @@ export function FullInterview({
 
   const report = params.get("report");
   useEffect(() => {
+    if (!direct || !preferencesReady || joined.current || report) return;
+    joined.current = true;
+    if (params.get("launch") === "resume") {
+      const id = params.get("session");
+      if (id) void resume(id); else setError("That paused interview is no longer available. Start a new interview from Interview.");
+    } else void start();
+    // A single join per room mount. URL updates after joining must not create another session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [direct, preferencesReady, report]);
+  useEffect(() => {
     if (!report || reportOpened.current === report) return;
     reportOpened.current = report;
     void showLast(report);
@@ -569,17 +598,26 @@ export function FullInterview({
 
   useEffect(() => {
     if (!sessionId || session?.status !== "running") return;
-    try { sessionStorage.setItem(`interview:full:${sessionId}`, `${draft} ${interim}`.trim()); } catch { /* Save & leave reports unavailable storage. */ }
+    const timer = setTimeout(() => {
+      try { sessionStorage.setItem(`interview:full:${sessionId}`, `${draft} ${interim}`.trim()); } catch { /* Save & leave reports unavailable storage. */ }
+    }, 250);
+    return () => clearTimeout(timer);
   }, [sessionId, session?.status, draft, interim]);
 
+  useEffect(() => {
+    if (!sessionId || session?.status !== "running") return;
+    try { sessionStorage.setItem(`interview:full-clock:${sessionId}`, String(clock)); } catch { /* Save & leave reports storage failures. */ }
+  }, [sessionId, session?.status, clock]);
+
   function saveAndLeave() {
-    try { if (sessionId) sessionStorage.setItem(`interview:full:${sessionId}`, `${draftRef.current} ${interimRef.current}`.trim()); }
+    try { if (sessionId) { sessionStorage.setItem(`interview:full:${sessionId}`, `${draftRef.current} ${interimRef.current}`.trim()); sessionStorage.setItem(`interview:full-clock:${sessionId}`, String(clockRef.current)); } }
     catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
     stopListening(); stopSpeaking(); exit();
   }
 
   if (!session) {
     if (report) return <div className={styles.room}><button type="button" className={ui.textBtn} onClick={exit}>Back to preparation</button><p role="status">{error ?? "Opening saved session…"}</p></div>;
+    if (direct) return <div className={styles.room} data-interview-room=""><h1>{card.company || "General practice"}</h1><p role={error ? "alert" : "status"}>{error ?? "Joining interview…"}</p>{error && <button type="button" className={ui.btn} disabled={busy !== null} onClick={() => void (params.get("launch") === "resume" && params.get("session") ? resume(params.get("session")!) : start())}>Retry joining</button>}<button type="button" className={ui.textBtn} onClick={exit}>Back to Interview</button></div>;
     return <Dialog title="Mock setup" onClose={exit}>
       <section>
         <p>{card.source === "general" ? "General practice" : `${card.company} · ${card.role}`}</p>
@@ -602,15 +640,15 @@ export function FullInterview({
 
   return (
     <div className={styles.room} data-interview-room="">
-      <div className={styles.roomHead}><div><b>{session.plan.company || "General practice"}</b><p>Full mock interview{card.role ? ` · ${card.role}` : ""}</p></div><button className={ui.textBtn} type="button" disabled={busy !== null} onClick={() => { if (done) exit(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to prepare" : "Leave"}</button></div>
+      <div className={styles.roomHead}><div><b>{session.plan.company || "General practice"}</b><p>Full mock interview{card.role ? ` · ${card.role}` : ""}</p></div><button className={ui.textBtn} type="button" disabled={busy !== null} onClick={() => { if (done) exit(); else if (direct) saveAndLeave(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to Interview" : direct ? "Pause & leave" : "Leave"}</button></div>
       <div className={styles.roomHead}><span className={ui.sub}>{asked} of {Math.min(session.settings.maxTopics, session.plan.topics.length)} topics · {fmt(clock)}</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : busy === "feedback" ? "Preparing feedback…" : "Sent answers saved"}</span></div>
       <div className={styles.roomStage} data-state={live}>
         <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
-        <div className={styles.roomStatus}><b>AI interviewer</b><span aria-live="polite">{busy === "feedback" ? "Writing your debrief…" : paused ? "Paused" : STATE_LABEL[live]}</span></div>
+        <div className={styles.roomStatus}><b>AI interviewer</b><span aria-live="polite">{busy === "feedback" ? "Writing your debrief…" : paused && !done ? "Paused" : STATE_LABEL[live]}</span></div>
         <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
       {!done && <div className={styles.answer}>
-        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { chooseInputMode(false); startListening(); }}>Voice</button></div></div>
+        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { micAllowed.current = true; chooseInputMode(false); startListening(); }}>Voice</button></div></div>
         <textarea className={ui.answerBox} value={interim ? `${draft} ${interim}`.trim() : draft} onChange={(e) => editAnswer(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} placeholder="Answer as you would in an interview." aria-label="Your answer" disabled={busy !== null} />
         {!typing && <button type="button" className={ui.textBtn} onClick={listening ? stopListening : startListening} disabled={busy !== null}>{listening ? "Stop microphone" : "Start microphone"}</button>}
         <div className={styles.roomControls}><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { pause(); setEndOpen(true); }}>End & review</button><button className={ui.btn} data-primary="" type="button" disabled={busy !== null || !hasAnswer} onClick={() => void send()}>{busy === "turn" ? "Sending…" : sendFailed ? "Retry answer" : "Send answer"}</button></div>
@@ -618,7 +656,7 @@ export function FullInterview({
       {leaveOpen && <Dialog title="Leave this session?" onClose={() => { setLeaveOpen(false); unpause(); }}><p>Sent answers are saved. Save & leave also keeps your unfinished answer on this browser.</p><footer><button type="button" className={ui.btn} onClick={() => { setLeaveOpen(false); unpause(); }}>Keep going</button><button type="button" className={ui.btn} onClick={() => { setLeaveOpen(false); setConfirmDiscard(true); }}>Discard session</button><button type="button" className={ui.btn} data-primary="" onClick={saveAndLeave}>Save & leave</button></footer></Dialog>}
       {confirmDiscard && <Dialog title="Discard session?" onClose={() => { setConfirmDiscard(false); unpause(); }}><p>This deletes the session without feedback.</p><footer><button type="button" className={ui.btn} onClick={keepGoing}>Keep going</button><button type="button" className={ui.btn} data-danger="" onClick={() => void discard()}>Discard session</button></footer></Dialog>}
       {endOpen && <Dialog title="End & review?" onClose={() => { setEndOpen(false); unpause(); }}><p>{hasAnswer ? "Your unfinished answer will be included in the review." : canScoreFull(session) ? "Review the topics you answered. Unasked topics are not scored." : "There are no answers to review yet. You can leave without a score."}</p><footer><button type="button" className={ui.btn} onClick={() => { setEndOpen(false); unpause(); }}>Keep going</button><button type="button" className={ui.btn} data-primary="" onClick={() => { setEndOpen(false); if (canScoreFull(session, draft)) void finish(); else saveAndLeave(); }}>{canScoreFull(session, draft) ? "End & review" : "Save & leave"}</button></footer></Dialog>}
-      {error && <p className={ui.warn}>{error}</p>}
+      {error && <p role="alert" className={ui.warn}>{error}</p>}
 
       <div className={ui.debriefBar}>
         <button className={ui.btn} type="button" aria-expanded={showTranscript} onClick={() => setShowTranscript((t) => !t)}>
@@ -636,7 +674,7 @@ export function FullInterview({
           </button>
         )}
         {done && (
-          <button className={ui.textBtn} type="button" onClick={() => { setSession(null); setDebrief(null); setViewing(null); setShowTranscript(false); router.push(`/app/interview?${new URLSearchParams({ ...questionBase, full: "1" })}`); }} disabled={busy !== null}>
+          <button className={ui.textBtn} type="button" onClick={() => { setViewing(null); void start(); }} disabled={busy !== null}>
             Start a new interview
           </button>
         )}

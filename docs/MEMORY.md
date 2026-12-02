@@ -2,6 +2,12 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Interview direct start
+
+The Interview landing now starts General practice directly, remembers a valid per-user last context, resumes owned full/question sessions by exact ID, and lists one Start/Resume per application. Questions have direct Practise/title actions and optional modal Notes; edits save before practice and still guard closing. Options are inline, default to Type/Neutral/spoken questions off, and never request the mic on entry. Existing preparation/history/technical/case URLs stay available. The AgentAvatar renderer, scoring and per-turn server actions are reused, not replaced.
+
+Fresh sessions retain paused sessions (including quick mocks older than a day); unfinished sessions remain accessible from the landing. Joining replaces the URL with its resume ID; drafts and elapsed time remain browser-local, separate from server transcript writes. No migration or provider change. New domain and click-count regressions accompany this work; browser/full-suite verification and QA handoff are pending.
+
 ## 2026-12-01 - Interview workspace integration
 
 Merged current main into the Interview workspace branch, retaining paged/bounded repository reads and MCP skills. Case progress uses summaries and loads only the selected case transcript; full reports retain their saved delivery metadata. Quick-mock cleanup selects status along with timestamps so bounded reads still preserve finished, unscored transcripts. Parag reviews and merges PR #71.
