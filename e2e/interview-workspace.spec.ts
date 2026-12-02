@@ -200,9 +200,14 @@ test("past sessions keeps a company's question practice out of other preparation
   await page.getByRole("button", { name: "Send answer", exact: true }).click();
   await page.getByRole("button", { name: "Back to prepare" }).click();
 
+  await page.goto("/app/interview?prep=kestrel-ai");
+  await expect(company).toHaveValue("kestrel-ai");
+  await expect(questionLinks(page).filter({ hasText: "Your background" })).toBeVisible();
   const past = page.getByRole("link", { name: "Past sessions", exact: true });
   const history = page.getByRole("region", { name: "Past sessions" });
   await past.click();
+  await expect(history).toBeVisible();
+  await page.goto("/app/interview?prep=kestrel-ai&view=history");
   const session = history.getByRole("article").filter({ hasText: prompt });
   await expect(session).toHaveCount(1);
   await session.getByText("Review question", { exact: true }).click();
@@ -250,6 +255,7 @@ test("full rooms save unfinished answers, resume and recover a failed send", asy
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(page.locator("canvas")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("interview-room.png"), fullPage: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   let blocked = false;
   await page.route("**/app/interview?**", async (route) => {
     if (!blocked && route.request().method() === "POST") { blocked = true; await route.abort("failed"); }
@@ -299,6 +305,7 @@ test("past sessions opens the selected report rather than the newest one", async
 test("hidden answer materials keep visible navigation guards and save both drafts", async ({ demo: page }) => {
   await preparation(page);
   await page.getByRole("combobox", { name: "Preparing for" }).selectOption("kestrel-ai");
+  await expect(page.getByRole("navigation", { name: "Interview workspace" }).getByRole("link", { name: "Prepare", exact: true })).toHaveAttribute("href", /prep=kestrel-ai/);
   const links = questionLinks(page);
   await links.nth(0).click();
   await page.getByRole("button", { name: "Model answer", exact: true }).click();
