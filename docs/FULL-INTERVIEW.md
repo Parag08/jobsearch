@@ -119,13 +119,21 @@ On each question (role, company, bank or custom), under the model answer: **Role
   (`speak`), the candidate in the browser's second voice — so he can hear how a strong answer
   paces.
 
-## 3. UI (as built: company first)
+## 3. UI (direct start)
 
-- A **"Preparing for" strip** leads the Interview tab: **Practice** (always there) and one card
+- **Start interview** opens General practice on first use, then the last valid context. **Resume
+  interview** opens the newest unfinished full/question session by its owned ID. **Start fresh**
+  preserves paused sessions, listed separately. Each application row has a direct Start/Resume;
+  visible question titles and Practise actions join single-question practice without setup.
+- **Options** are inline and optional: Type, Neutral, spoken questions off by default. Voice
+  permission requires the room's explicit Voice action. **Notes** opens optional focused materials;
+  Practise question saves edited materials before joining, and closing still offers save/discard.
+- The optional **Prepare** view retains the **"Preparing for" strip**: **Practice** and one card
   per company you're applying to. The company decides the interview: a round an agent pushed
   (`kind: round`), a consulting firm by the bank's firm names or a consulting role family
   (`consulting`: fit questions plus the case room on the same page), or one built from the job ad
-  (`job`). `lib/interview/prep.ts`. Opens on the next pushed round, else Practice.
+  (`job`). `lib/interview/prep.ts`. Existing `prep`, `application`, `q`, `case`, `full`, `report`
+  and history links retain their identifiers. `view=prepare` explicitly opens the preparation view.
 - **A company's page:** the Full mock interview card, then that company's questions grouped by
   competency, each with model answer, role-play and the single-question mock.
 - **Practice:** Questions / Technical / Cases. Questions leads with a **general full interview**

@@ -1,0 +1,54 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { FullInterviewCard } from "@/lib/services/full-interview";
+import { interviewPreferences, lastPracticeKey, launchHref, PREFERENCES_KEY, readLastPractice, type InterviewPreferences, type PausedPractice, type PracticeContext } from "@/lib/interview/launch";
+import { TONES } from "@/lib/interview/mock";
+import { LANGS, recognitionCtor } from "./speech";
+import ui from "../ui.module.css";
+import styles from "./workspace.module.css";
+
+export function DirectStart({ userId, cards, general, maxTopics, firstQuestion, questions, paused }: { userId: string; cards: FullInterviewCard[]; general: FullInterviewCard | null; maxTopics: number; firstQuestion: string | null; questions: { id: string; text: string }[]; paused: PausedPractice[] }) {
+  const [last, setLast] = useState<PracticeContext>({ kind: "full", applicationId: null });
+  const [preferences, setPreferences] = useState(() => interviewPreferences(null));
+  const [options, setOptions] = useState(false);
+  const [canListen, setCanListen] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  useEffect(() => {
+    setCanListen(recognitionCtor() !== null);
+    try {
+      setLast(readLastPractice(localStorage.getItem(lastPracticeKey(userId)), { applications: cards.flatMap((c) => c.applicationId ? [c.applicationId] : []), questions: questions.map((q) => q.id) }));
+      setPreferences(interviewPreferences(JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "null")));
+    } catch { /* General, typed practice works without browser storage. */ }
+  }, [userId, cards, questions]);
+  const featured = paused[0];
+  const context = featured?.context ?? last;
+  const card = context.applicationId ? cards.find((c) => c.applicationId === context.applicationId) : general;
+  const label = card?.applicationId ? `${card.company} · ${card.role}` : "General practice";
+  const question = context.kind === "question" ? questions.find((q) => q.id === context.questionId)?.text : context.applicationId ? null : firstQuestion;
+  function update(next: Partial<InterviewPreferences>) {
+    const value = { ...preferences, ...next };
+    setPreferences(value);
+    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify(value)); setStorageError(false); } catch { setStorageError(true); }
+  }
+  return <div className={styles.landing} data-prep-chrome="">
+    <section className={styles.startCard} aria-label="Start practice">
+      <div><p className={ui.mono}>{context.kind === "question" ? "Single question" : "Full interview"}{featured ? " · In progress" : ""}</p><h1>{label}</h1><p className={ui.sub}>{context.kind === "full" ? `Up to ${Math.min(maxTopics, card?.topics ?? maxTopics)} topics · ` : "With follow-ups · "}{preferences.input === "voice" ? "Voice" : "Type"} answers</p>
+        <div className={styles.startActions}>{general ? <Link className={ui.btn} data-primary="" href={launchHref(context, featured ? "resume" : "start", featured?.id)}>{featured ? "Resume interview" : "Start interview"}</Link> : <p className={ui.sub}>Full interviews are unavailable. Practise any question below.</p>}<button type="button" className={ui.textBtn} aria-expanded={options} onClick={() => setOptions(!options)}>Options</button>{featured && <Link className={ui.textBtn} href={launchHref(last)}>Start fresh</Link>}</div>
+      </div>
+      {question && <div className={styles.startPreview}><p className={ui.sub}>{featured ? "Continue with" : "Starts with"}</p><b>{question}</b></div>}
+      {options && <section className={styles.inlineOptions} aria-label="Interview options">
+        <label>Your answers<select className={ui.input} value={preferences.input} onChange={(e) => update({ input: e.target.value as "type" | "voice" })}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{canListen ? "" : " (unavailable)"}</option></select></label>
+        <label>Interviewer style<select className={ui.input} value={preferences.tone} onChange={(e) => update({ tone: e.target.value as InterviewPreferences["tone"] })}>{TONES.map((tone) => <option key={tone} value={tone}>{tone[0].toUpperCase() + tone.slice(1)}</option>)}</select></label>
+        <label className={ui.toggle}><input type="checkbox" checked={preferences.voice} onChange={(e) => update({ voice: e.target.checked })} />Interviewer speaks</label>
+        {preferences.input === "voice" && <><label>Voice language<select className={ui.input} value={preferences.lang} onChange={(e) => update({ lang: e.target.value })}>{LANGS.map((lang) => <option key={lang.id} value={lang.id}>{lang.label}</option>)}</select></label><label className={ui.toggle}><input type="checkbox" checked={preferences.handsFree} onChange={(e) => update({ handsFree: e.target.checked })} />Hands-free</label><p className={ui.sub}>Use Voice in the room to allow the microphone. Transcription uses your browser’s speech service.</p></>}
+        {storageError && <p role="status">Options could not be remembered on this browser. The interview will use your previously saved defaults.</p>}
+      </section>}
+    </section>
+    <section aria-label="Your interviews"><div className={styles.roomHead}><h2>Your interviews</h2><Link className={ui.textBtn} href="/app/interview?prep=general&view=history">Past sessions</Link></div>
+      {!cards.length ? <p className={ui.sub}>No roles yet. General practice and your own questions are ready below.</p> : <div className={styles.roleList}>{cards.map((c) => <article key={c.applicationId} className={styles.roleRow}><div><b>{c.company} · {c.role}</b><p className={ui.sub}>{c.round ?? "Based on the job"} · {Math.min(maxTopics, c.topics)} topics</p></div><div className={styles.rowActions}><Link className={ui.btn} href={launchHref({ kind: "full", applicationId: c.applicationId }, c.runningId ? "resume" : "start", c.runningId ?? undefined)}>{c.runningId ? "Resume" : "Start"}<span className={styles.srOnly}> {c.company} · {c.role}</span></Link><Link className={ui.textBtn} href={`/app/interview?${new URLSearchParams({ view: "prepare", prep: c.slug, application: c.applicationId! })}`}>Prepare<span className={styles.srOnly}> {c.company} · {c.role}</span></Link></div></article>)}</div>}
+    </section>
+    {paused.length > 0 && <details className={styles.pausedList}><summary>Paused sessions ({paused.length})</summary>{paused.map((p) => <p key={p.id}><Link className={ui.textBtn} href={launchHref(p.context, "resume", p.id)}>Resume {p.context.kind === "question" ? "question" : "full interview"} · {p.label}</Link></p>)}</details>}
+  </div>;
+}

@@ -1,4 +1,31 @@
 .workspace { display: flex; flex-direction: column; gap: 24px; }
+.landing { display: grid; gap: 28px; }
+.startCard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); align-items: center; gap: 24px; padding: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-card); }
+.startCard h1 { font-size: 1.7rem; line-height: 1.25; margin-block: 12px; }
+.startActions { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 22px; }
+.startPreview { padding-left: 24px; border-left: 1px solid var(--line); }
+.startPreview b { display: block; font-size: 1.2rem; margin-top: 8px; }
+.inlineOptions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding-top: 24px; border-top: 1px solid var(--line); }
+.inlineOptions label { display: grid; gap: 8px; font-size: .875rem; }
+.inlineOptions label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+.roleList { margin-top: 12px; border: 1px solid var(--line); background: var(--card); border-radius: 12px; overflow: hidden; }
+.roleRow, .practiceRow { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.roleRow:last-child, .practiceRow:last-child { border-bottom: 0; }
+.roleRow > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.roleRow b { font-size: .875rem; }
+.roleRow p { margin-top: 5px; }
+.rowActions { display: flex; align-items: center; flex-shrink: 0; gap: 14px; }
+.directQuestions { min-width: 0; }
+.directQuestions .sidebar { gap: 12px; }
+.directQuestions .practiceRow { background: var(--card); padding: 6px 18px 6px 6px; }
+.directQuestions .questionLink { flex: 1; min-width: 0; }
+.competencyFilter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .8125rem; }
+.competencyFilter select { width: auto; max-width: 100%; min-height: 44px; }
+.pausedList summary { min-height: 44px; cursor: pointer; }
+.dialog:has([data-question-notes]) { max-width: min(780px, calc(100vw - 24px)); }
+.dialog [data-question-notes] { border: 0; box-shadow: none; padding: 0; }
+.dialog [data-question-notes] .back { display: none; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .workspace [hidden] { display: none !important; }
 .workspace:has([data-interview-room]) [data-prep-chrome] { display: none; }
 .context { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
@@ -58,6 +85,15 @@
 .context a[aria-current="page"] { color: var(--accent-text); background: var(--accent-wash); }
 .room button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent-text); }
 @media (max-width: 720px) {
+  .startCard { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 20px; }
+  .startCard h1 { font-size: 1.4rem; }
+  .startPreview { border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+  .inlineOptions { grid-template-columns: minmax(0, 1fr); }
+  .roleRow, .practiceRow { flex-wrap: wrap; gap: 8px; padding: 14px; }
+  .roleRow .rowActions { width: 100%; justify-content: flex-end; }
+  .directQuestions .questionLink { flex-basis: 100%; padding: 12px 8px; }
+  .directQuestions .rowActions { margin-left: auto; }
+  .directQuestions .practiceRow { padding: 8px 14px; }
   .workspace { gap: 20px; }
   .context { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
   .context nav { gap: 8px; }

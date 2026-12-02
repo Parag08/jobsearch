@@ -1,5 +1,5 @@
 import type { MockSession } from "../interview/mock";
-import { LIST_LIMIT, many, one, oneOrNull, RepoError, type DbClient } from "./db";
+import { HISTORY_LIMIT, many, one, oneOrNull, RepoError, type DbClient } from "./db";
 
 /**
  * Running quick mock interviews (migration 0025). The session is kept here, never round-tripped
@@ -8,21 +8,22 @@ import { LIST_LIMIT, many, one, oneOrNull, RepoError, type DbClient } from "./db
  */
 const TABLE = "interview_mock_sessions";
 
-/** Abandoned running interviews are cleared; completed unscored transcripts are user data. */
-const STALE_MS = 24 * 60 * 60 * 1000;
-
 export async function createMockSession(db: DbClient, userId: string, session: MockSession, nowIso: string): Promise<string> {
-  const stale = (await many(db.from(TABLE).select("id,status,created_at,updated_at").eq("user_id", userId)
-    .order("updated_at").limit(LIST_LIMIT), TABLE, "list")).filter(
-    (r) => r.status !== "done" && Date.parse(r.updated_at ?? r.created_at ?? nowIso) < Date.parse(nowIso) - STALE_MS,
-  );
-  for (const r of stale) await deleteMockSession(db, userId, r.id);
+  // Starting a different practice is not permission to delete a paused transcript.
   const row = await one(
     db.from(TABLE).insert({ user_id: userId, question_id: session.questionId, status: session.status, session, created_at: nowIso, updated_at: nowIso }).select().single(),
     TABLE,
     "create",
   );
   return row.id;
+}
+
+export interface MockSessionSummary { id: string; questionId: string; applicationId: string | null; status: string; updatedAt: string }
+/** Bounded landing/history metadata: no candidate answers are shipped to the landing page. */
+export async function listMockSessionSummaries(db: DbClient, userId: string): Promise<MockSessionSummary[]> {
+  const rows = await many(db.from(TABLE).select("id,question_id,status,updated_at,session:session->applicationId")
+    .eq("user_id", userId).order("updated_at", { ascending: false }).order("id").limit(HISTORY_LIMIT), TABLE, "list summaries");
+  return rows.map((r) => ({ id: r.id, questionId: r.question_id, applicationId: typeof r.session === "string" ? r.session : null, status: r.status, updatedAt: r.updated_at ?? "" }));
 }
 
 export async function getMockSession(db: DbClient, userId: string, id: string): Promise<unknown | null> {

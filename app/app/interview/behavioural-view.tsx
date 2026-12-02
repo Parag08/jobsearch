@@ -4,13 +4,15 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import dynamic from "next/dynamic";
 import type { TurnSettings } from "@/lib/interview/turn-taking";
 import { ScoreCard } from "./score-card";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { Answer, Attempt } from "@/lib/repos/answers";
 import type { Question, QuestionGroup } from "@/lib/interview/questions";
 import { behaviouralView } from "@/lib/interview/scope";
 import { outOfFive, outOfFiveLabel } from "@/lib/interview/score";
 import { addCustomQuestionAction, removeCustomQuestionAction, type AddQuestionState } from "../actions";
-import { QuestionDrafts } from "./question-drafts";
+import { QuestionDrafts, SaveAndPractise } from "./question-drafts";
+import { Dialog } from "./dialog";
+import { launchHref } from "@/lib/interview/launch";
 import { AnswerEditor } from "./answer-editor";
 import { ModelAnswerPanel } from "./model-answer-panel";
 import { SOURCE_LABEL, type ModelAnswer } from "@/lib/interview/model-answer";
@@ -61,7 +63,13 @@ export function BehaviouralView({
   base = { tab: "behavioural" },
   lockedCompany,
   turn = null,
+  direct = false,
+  userId,
+  questionApplications = {},
 }: {
+  direct?: boolean;
+  userId?: string;
+  questionApplications?: Record<string, string>;
   /** Hands-free end-of-turn settings (INTERVIEW_TURN_*); null = press "Done answering". */
   turn?: TurnSettings | null;
   /** The generic bank's groups, in order. */
@@ -83,9 +91,11 @@ export function BehaviouralView({
   lockedCompany?: string;
 }) {
   const params = useSearchParams();
+  const router = useRouter();
   const detailRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [competency, setCompetency] = useState("");
   const listScroll = useRef(0);
   const selectedParam = params.get("q");
   useEffect(() => {
@@ -109,9 +119,10 @@ export function BehaviouralView({
     { q: params.get("q"), company: lockedCompany ?? params.get("company"), scope: lockedCompany ? null : params.get("scope") },
     new Set(bestScore.keys()),
   );
-  const { scope, questions } = view;
+  const { scope } = view;
+  const questions = direct && scope.kind !== "mine" ? [...generic, ...company, ...custom] : view.questions;
   const missingQuestion = Boolean(selectedParam && !questions.some((q) => q.id === selectedParam));
-  const selected = missingQuestion ? undefined : questions.find((q) => q.id === view.selectedId);
+  const selected = missingQuestion || direct && !selectedParam ? undefined : questions.find((q) => q.id === (selectedParam ?? view.selectedId));
 
   const written = questions.filter((q) => hasText(byQuestion.get(q.id))).length;
   const practised = questions.filter((q) => bestScore.has(q.id)).length;
@@ -127,6 +138,7 @@ export function BehaviouralView({
     if (next.mine) sp.set("scope", "mine");
     if (next.company && !lockedCompany) sp.set("company", next.company);
     if (next.q) sp.set("q", next.q);
+    if (next.q && questionApplications[next.q]) sp.set("application", questionApplications[next.q]);
     return `/app/interview?${sp.toString()}`;
   };
   /** A link to a question keeps you in the list you are looking at. */
@@ -154,15 +166,17 @@ export function BehaviouralView({
   // A company's round reads like the interview: grouped by what each question tests.
   const competencyKey = (c: string) => c.toLowerCase().replace(/-/g, " ").trim();
   const competencyGroups = [...new Set(questions.map((q) => competencyKey(q.competency)))].map((c) => ({ id: c, label: c.charAt(0).toUpperCase() + c.slice(1) }));
-  const listGroups: QuestionGroup[] =
+  const listGroups: QuestionGroup[] = direct ? [{ id: "all", label: "" }] :
     scope.kind === "general" ? groups : scope.kind === "company" ? competencyGroups : [{ id: questions[0]?.group ?? "", label: "" }];
-  const inGroup = (q: ViewQuestion, g: QuestionGroup) => (scope.kind === "company" ? competencyKey(q.competency) === g.id : q.group === g.id);
-  const visible = questions.filter((q) => (!search.trim() || `${q.text} ${q.competency}`.toLowerCase().includes(search.trim().toLowerCase())) && (filter !== "notes" || hasText(byQuestion.get(q.id))) && (filter !== "new" || !bestScore.has(q.id)));
-  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview applicationId={base.application} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => show(questionHref(selected.id))} context={lockedCompany ? company[0]?.company ?? "" : "General practice"} /></div>;
+  const inGroup = (q: ViewQuestion, g: QuestionGroup) => direct || (scope.kind === "company" ? competencyKey(q.competency) === g.id : q.group === g.id);
+  const visible = questions.filter((q) => (!search.trim() || `${q.text} ${q.competency} ${q.company ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())) && (!competency || competencyKey(q.competency) === competency) && (filter !== "notes" || hasText(byQuestion.get(q.id))) && (filter !== "new" || !bestScore.has(q.id)));
+  const practiceHref = (q: ViewQuestion) => launchHref({ kind: "question", questionId: q.id, applicationId: questionApplications[q.id] || base.application || params.get("application") || null });
+  const closeNotes = () => { const target = href({ mine: scope.kind === "mine" }); if (window.dispatchEvent(new CustomEvent("interview:navigate", { detail: target, cancelable: true }))) show(target); };
+  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview key={`${selected.id}:${params.get("application") ?? "general"}`} userId={userId} autoStart={Boolean(params.get("launch"))} resumeId={params.get("launch") === "resume" ? params.get("session") : null} applicationId={questionApplications[selected.id] || base.application || params.get("application") || undefined} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => { if (direct) { router.push("/app/interview"); router.refresh(); } else show(questionHref(selected.id)); }} context={selected.company ?? (lockedCompany ? company[0]?.company ?? "" : "General practice")} /></div>;
 
   return (
-    <div className={styles.questions} data-detail={Boolean(selectedParam && selected)}>
-      <aside className={styles.sidebar} aria-label="Questions">
+    <div className={direct ? styles.directQuestions : styles.questions} data-detail={Boolean(selectedParam && selected)}>
+      <aside className={styles.sidebar} aria-label="Questions" data-prep-chrome="">
         {!lockedCompany && (
           <div className={ui.qsideHead}>
             <nav className={ui.segmented} aria-label="Which questions">
@@ -180,10 +194,11 @@ export function BehaviouralView({
 
         <b>Questions <span className={ui.sectionMeta}>{questions.length}</span></b>
         {missingQuestion && <p role="status">That question is no longer available. Choose another question below.</p>}
-        <input type="search" className={ui.input} aria-label="Find a question" placeholder="Find a question" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input type="search" className={ui.input} aria-label="Find a question" placeholder={direct ? "Find a question or company" : "Find a question"} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {direct && <label className={styles.competencyFilter}>Competency<select className={ui.input} value={competency} onChange={(e) => setCompetency(e.target.value)}><option value="">All competencies</option>{competencyGroups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select></label>}
         <div className={styles.filters} aria-label="Filter questions">{[["all", "All"], ["new", "Not practised"], ["notes", "With notes"]].map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
         <p className={ui.sub}>{practised} practised · {written} with notes</p>
-        {!visible.length && questions.length > 0 && <p className={ui.sub}>No matching questions. <button type="button" className={ui.textBtn} onClick={() => { setSearch(""); setFilter("all"); }}>Clear filters</button></p>}
+        {!visible.length && questions.length > 0 && <p className={ui.sub}>No matching questions. <button type="button" className={ui.textBtn} onClick={() => { setSearch(""); setFilter("all"); setCompetency(""); }}>Clear filters</button></p>}
 
         <div className={ui.qlist}>
           {scope.kind === "mine" && !questions.length && (
@@ -209,10 +224,10 @@ export function BehaviouralView({
                         : "new";
                   const url = questionHref(q.id);
                   return (
-                    <div key={q.id} className={ui.qrow}>
+                    <div key={q.id} className={direct ? styles.practiceRow : ui.qrow}>
                       <a
-                        href={url}
-                        onClick={(e) => go(e, url)}
+                        href={direct ? practiceHref(q) : url}
+                        onClick={(e) => { if (!direct) go(e, url); }}
                         className={styles.questionLink}
                         aria-current={
                           q.id === selected?.id ? "true" : undefined
@@ -235,8 +250,9 @@ export function BehaviouralView({
                             {outOfFive(best)}
                           </span>
                         )}
-                        <small>{state === "practised" ? "Practised" : state === "notes" ? "Notes written" : "Not started"}</small>
+                        <small>{q.company ?? q.competency} · {state === "practised" ? "Practised" : state === "notes" ? "Notes written" : "Not started"}</small>
                       </a>
+                      {direct && <div className={styles.rowActions}><a className={ui.btn} href={practiceHref(q)} aria-label={`Practise ${q.text}`}>Practise</a><a className={ui.textBtn} href={url} onClick={(e) => go(e, url)} aria-label={`Notes for ${q.text}`}>Notes</a></div>}
                     </div>
                   );
                 })}
@@ -250,13 +266,13 @@ export function BehaviouralView({
           their own state ("Saved.", follow-ups, an open editor), and none of it may carry
           over to the next question when the switch happens in the browser. */}
       {selected && (
-        <section className={styles.detail} ref={detailRef} key={selected.id}>
+        <NotesSurface key={selected.id} modal={direct} onClose={closeNotes}><section className={styles.detail} ref={detailRef} data-question-notes={direct ? "" : undefined}>
           <a className={styles.back} href={href({ mine: scope.kind === "mine" })} onClick={(e) => go(e, href({ mine: scope.kind === "mine" }))}>← Back to questions{lockedCompany ? ` · ${selected.company}` : ""}</a>
           <div className={styles.questionHead}>
             <div><p className={ui.sub}>{selected.competency}</p>
             <h2>{selected.text}</h2>
             </div>
-            <a className={ui.btn} href={`${questionHref(selected.id)}&mock=1`} onClick={(e) => go(e, `${questionHref(selected.id)}&mock=1`)}>Practise question</a>
+            {direct ? <SaveAndPractise href={practiceHref(selected)} /> : <a className={ui.btn} href={practiceHref(selected)}>Practise question</a>}
             {scope.kind === "mine" && (
               <RemoveQuestion questionId={selected.id} onRemoved={() => show(href({ mine: true }))} />
             )}
@@ -321,10 +337,14 @@ export function BehaviouralView({
               </ul>
             </details>
           )}
-        </section>
+        </section></NotesSurface>
       )}
     </div>
   );
+}
+
+function NotesSurface({ modal, onClose, children }: { modal: boolean; onClose: () => void; children: React.ReactNode }) {
+  return <QuestionDrafts>{modal ? <Dialog title="Question notes" onClose={onClose}>{children}</Dialog> : children}</QuestionDrafts>;
 }
 
 /**
@@ -354,7 +374,7 @@ function QuestionWorkspace({
 }) {
   const [tab, setTab] = useState("answer");
   return (
-    <QuestionDrafts>
+    <>
       <nav className={styles.tabs} aria-label="Question material" data-material={tab}>{[["answer", "Your answer"], ["model", "Model answer"], ["play", "Role-play"]].map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
       <div hidden={tab !== "answer"}>
         <details className={styles.rubric}>
@@ -378,7 +398,7 @@ function QuestionWorkspace({
         <p className={ui.sub}>Example exchange · not a live interview</p>
         {tab === "play" && <RolePlayPanel questionId={questionId} initial={rolePlay} modelAnswer={answer?.text ?? null} />}
       </div>
-    </QuestionDrafts>
+    </>
   );
 }
 

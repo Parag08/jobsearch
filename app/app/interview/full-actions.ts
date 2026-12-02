@@ -104,10 +104,11 @@ export async function startFullAction(input: { applicationId: string | null; ton
 }
 
 /** Pick up a running interview after a refresh. */
-export async function resumeFullAction(sessionId: string): Promise<FullTurnResult> {
+export async function resumeFullAction(sessionId: string, applicationId?: string | null): Promise<FullTurnResult> {
   const w = await ws();
   const stored = await getFullSession(w.db, w.userId, sessionId);
   if (!stored) return { error: "That interview could not be found." };
+  if (applicationId !== undefined && stored.applicationId !== applicationId) return { error: "That interview belongs to a different practice context. Open it from Interview or Past sessions." };
   return { sessionId: stored.id, session: parseFullSession(stored.session) };
 }
 

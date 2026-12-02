@@ -25,6 +25,7 @@ import styles from "./workspace.module.css";
 import { Dialog } from "./dialog";
 import { interviewRequest } from "./request";
 import { InterviewAvatar } from "./interview-avatar";
+import { interviewPreferences, lastPracticeKey } from "@/lib/interview/launch";
 import { resumeMockAction } from "../actions";
 
 /**
@@ -68,6 +69,7 @@ const SETTINGS_KEY = "jobsearch.mock-interview";
 /** One loudness + pitch reading every 50ms while you speak. */
 const VOICE_FRAME_MS = 50;
 interface Settings {
+  input: "type" | "voice";
   tone: Tone;
   maxFollowUps: number;
   voice: boolean;
@@ -77,13 +79,16 @@ interface Settings {
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-export function MockInterview({ questionId, applicationId, questionText, turn, context = "General practice", onClose = () => {} }: { questionId: string; applicationId?: string; questionText: string; turn: TurnSettings | null; context?: string; onClose?: () => void }) {
+export function MockInterview({ questionId, applicationId, questionText, turn, context = "General practice", onClose = () => {}, autoStart = false, resumeId = null, userId }: { questionId: string; applicationId?: string; questionText: string; turn: TurnSettings | null; context?: string; onClose?: () => void; autoStart?: boolean; resumeId?: string | null; userId?: string }) {
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const joined = useRef(false);
+  const micAllowed = useRef(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [tone, setTone] = useState<Tone>("neutral");
   const [maxFollowUps, setMaxFollowUps] = useState(3);
-  const [voice, setVoice] = useState(true);
+  const [voice, setVoice] = useState(false);
   const [handsFree, setHandsFree] = useState(true);
   const [lang, setLang] = useState("en-US");
   const [canListen, setCanListen] = useState(false);
@@ -152,25 +157,21 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setCanListen(recognitionCtor() !== null);
     if (LANGS.some((l) => l.id === navigator.language)) setLang(navigator.language);
     try {
-      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Partial<Settings> | null;
-      if (saved) {
-        if (saved.tone && TONES.includes(saved.tone)) setTone(saved.tone);
-        if (typeof saved.maxFollowUps === "number" && saved.maxFollowUps >= MIN_FOLLOW_UPS && saved.maxFollowUps <= MAX_FOLLOW_UPS)
-          setMaxFollowUps(saved.maxFollowUps);
-        if (typeof saved.voice === "boolean") setVoice(saved.voice);
-        if (typeof saved.handsFree === "boolean") setHandsFree(saved.handsFree);
-        if (saved.lang && LANGS.some((l) => l.id === saved.lang)) setLang(saved.lang);
-      }
+      const saved = interviewPreferences(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null"));
+      setTone(saved.tone); setMaxFollowUps(saved.maxFollowUps); setVoice(saved.voice); setHandsFree(saved.handsFree);
+      if (LANGS.some((l) => l.id === saved.lang)) setLang(saved.lang);
+      typingRef.current = saved.input === "type"; setTyping(typingRef.current);
     } catch {
       /* private mode or bad JSON - defaults are fine */
     }
+    setPreferencesReady(true);
     return onSpeakingChange(setSpeakingState);
   }, []);
 
   // Your interview settings are remembered on this device.
   const remember = (next: Partial<Settings>) => {
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tone, maxFollowUps, voice, handsFree, lang, ...next }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ input: typing ? "type" : "voice", tone, maxFollowUps, voice, handsFree, lang, ...next }));
     } catch {
       /* not fatal */
     }
@@ -313,6 +314,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   }
 
   function startListening() {
+    if (autoStart && !micAllowed.current) return;
     const Ctor = recognitionCtor();
     if (!Ctor || typingRef.current || listeningRef.current) return;
     stopSpeaking();
@@ -400,6 +402,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setSession(r.session);
     sessionRef.current = r.session;
     setStartedAt(Date.now());
+    rememberContext(r.sessionId);
     void interviewerSays(voice ? `${GREETING} ${r.session.turns[0].text}` : r.session.turns[0].text);
   }
 
@@ -693,13 +696,22 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     );
   }
 
-  async function resumeSaved() {
-    if (!savedId) return;
+  function rememberContext(id: string) {
+    try { if (userId) localStorage.setItem(lastPracticeKey(userId), JSON.stringify({ kind: "question", questionId, applicationId: applicationId ?? null })); } catch { /* optional */ }
+    if (autoStart) {
+      const query = new URLSearchParams(window.location.search);
+      query.set("launch", "resume"); query.set("session", id);
+      window.history.replaceState(null, "", `/app/interview?${query}`);
+    }
+  }
+  async function resumeSaved(id = savedId) {
+    if (!id) return;
     setBusy("start"); setError(null);
-    const r = await interviewRequest(resumeMockAction({ sessionId: savedId, questionId, applicationId }));
+    const r = await interviewRequest(resumeMockAction({ sessionId: id, questionId, applicationId }));
     setBusy(null);
-    if (r.error || !r.session) { setSavedId(null); return setError(r.error ?? "Could not resume."); }
-    sessionIdRef.current = savedId;
+    if (r.error || !r.session) return setError(r.error ?? "Could not resume.");
+    sessionIdRef.current = id;
+    setSavedId(id); rememberContext(id);
     setSession(r.session); sessionRef.current = r.session;
     clockRef.current = r.session.durationSeconds ?? 0;
     setClock(clockRef.current);
@@ -707,16 +719,23 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     setEndedEarly(r.session.status === "done" && !canScore(r.session));
     if (r.session.status === "running") {
       try {
-        const localClock = Number(sessionStorage.getItem(`interview:clock:${savedId}`));
+        const localClock = Number(sessionStorage.getItem(`interview:clock:${id}`));
         if (Number.isFinite(localClock) && localClock >= 0 && localClock <= 604800) {
           clockRef.current = Math.max(clockRef.current, localClock);
           setClock(clockRef.current);
           setStartedAt(Date.now() - clockRef.current * 1000);
         }
-        setDraft(sessionStorage.getItem(`interview:draft:${savedId}`) ?? "");
+        setDraft(sessionStorage.getItem(`interview:draft:${id}`) ?? "");
       } catch { /* storage unavailable */ }
     }
   }
+  useEffect(() => {
+    if (!autoStart || !preferencesReady || joined.current) return;
+    joined.current = true;
+    if (resumeId) void resumeSaved(resumeId); else void start();
+    // Join once; replacing the URL with its durable session ID is not a second start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, preferencesReady]);
   function saveAndLeave() {
     try {
       if (sessionIdRef.current) {
@@ -730,9 +749,18 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   useEffect(() => {
     const id = sessionIdRef.current;
     if (!id || session?.status !== "running") return;
-    try { sessionStorage.setItem(`interview:draft:${id}`, `${draft} ${interim}`.trim()); } catch { /* Save & leave reports unavailable storage. */ }
+    const timer = setTimeout(() => {
+      try { sessionStorage.setItem(`interview:draft:${id}`, `${draft} ${interim}`.trim()); } catch { /* Save & leave reports unavailable storage. */ }
+    }, 250);
+    return () => clearTimeout(timer);
   }, [session, draft, interim]);
 
+  useEffect(() => {
+    if (!sessionIdRef.current || session?.status !== "running") return;
+    try { sessionStorage.setItem(`interview:clock:${sessionIdRef.current}`, String(clock)); } catch { /* Save & leave reports storage failures. */ }
+  }, [session?.status, clock]);
+
+  if (!session && autoStart) return <div className={styles.room} data-interview-room=""><h1>{context}</h1><p role={error ? "alert" : "status"}>{error ?? "Joining interview…"}</p>{error && <button type="button" className={ui.btn} disabled={busy !== null} onClick={() => void (resumeId ? resumeSaved(resumeId) : start())}>Retry joining</button>}<button type="button" className={ui.textBtn} onClick={onClose}>Back to Interview</button></div>;
   if (!session) return <Dialog title="Practise question" onClose={onClose}>
     <p>{questionText}</p>
     <label className={ui.toggle}>Your answers<select className={ui.input} value={typing ? "type" : "voice"} onChange={(e) => chooseInputMode(e.target.value === "type")}><option value="type">Type</option><option value="voice" disabled={!canListen}>Voice{!canListen ? " (unavailable)" : ""}</option></select></label>
@@ -750,7 +778,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
 
   return (
     <div className={styles.room}>
-      <div className={styles.roomHead}><div><b>{context}</b><p>Single-question mock · {fmt(clock)}</p></div><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { if (done) onClose(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to prepare" : "Leave"}</button></div>
+      <div className={styles.roomHead}><div><b>{context}</b><p>Single-question mock · {fmt(clock)}</p></div><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { if (done) onClose(); else if (autoStart) saveAndLeave(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to Interview" : autoStart ? "Pause & leave" : "Leave"}</button></div>
       <div className={styles.roomHead}><span className={ui.sub}>Question with follow-ups</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : "Sent answers saved"}</span></div>
       <div className={styles.roomStage} data-state={live}>
         <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
@@ -758,7 +786,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
         <p className={styles.caption}>{caption?.who === "Interviewer" ? caption.text : [...session.turns].reverse().find((t) => t.role === "interviewer")?.text}</p>
       </div>
       {!done && <div className={styles.answer}>
-        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { chooseInputMode(false); startListening(); }}>Voice</button></div></div>
+        <div className={styles.roomHead}><b>Your answer</b><div className={ui.segmented}><button type="button" className={ui.segment} aria-pressed={typing} onClick={() => editAnswer(`${draftRef.current} ${interimRef.current}`.trim())}>Type</button><button type="button" className={ui.segment} aria-pressed={!typing} disabled={!canListen || busy !== null} onClick={() => { micAllowed.current = true; chooseInputMode(false); startListening(); }}>Voice</button></div></div>
         <textarea className={ui.answerBox} value={interim ? `${draft} ${interim}`.trim() : draft} onChange={(e) => editAnswer(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} placeholder="Answer as you would in an interview." aria-label="Your answer" disabled={busy !== null} />
         {!typing && <button type="button" className={ui.textBtn} onClick={listening ? stopListening : startListening} disabled={busy !== null}>{listening ? "Stop microphone" : "Start microphone"}</button>}
         <div className={styles.roomControls}><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { pause(); setEndOpen(true); }}>End & review</button><button type="button" className={ui.btn} data-primary="" disabled={busy !== null || !hasAnswer} onClick={() => void send()}>{busy === "turn" ? "Sending…" : sendFailed ? "Retry answer" : "Send answer"}</button></div>
