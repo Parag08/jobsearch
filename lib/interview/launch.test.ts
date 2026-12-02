@@ -1,8 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { launchHref, readLastPractice, interviewPreferences } from "./launch";
+import { launchHref, readLastPractice, interviewPreferences, canLaunchPractice, companyPracticeApplication } from "./launch";
 
 describe("direct interview entry", () => {
   const contexts = { applications: ["app-one", "app-two"], questions: ["leadership", "role:q1", "custom:q2"] };
+  it("allows quick practice without full interviews and rejects unavailable targets", () => {
+    const available = { ...contexts, full: false };
+    expect(canLaunchPractice({ kind: "question", questionId: "leadership", applicationId: null }, available)).toBe(true);
+    expect(canLaunchPractice({ kind: "question", questionId: "role:q1", applicationId: "app-two" }, available)).toBe(true);
+    expect(canLaunchPractice({ kind: "full", applicationId: null }, available)).toBe(false);
+    expect(canLaunchPractice({ kind: "question", questionId: "deleted", applicationId: null }, available)).toBe(false);
+    expect(canLaunchPractice({ kind: "question", questionId: "role:q1", applicationId: "closed" }, available)).toBe(false);
+    expect(canLaunchPractice({ kind: "full", applicationId: "app-two" }, { ...available, full: true })).toBe(true);
+  });
+  it("resolves shared company practice only for an explicit role or a unique application", () => {
+    const applications = [{ id: "one", company: "Orchard Commerce" }, { id: "two", company: "Orchard Commerce" }, { id: "other", company: "Kestrel AI" }];
+    expect(companyPracticeApplication("Orchard Commerce", applications)).toBeNull();
+    expect(companyPracticeApplication("Orchard Commerce", applications, "two")).toBe("two");
+    expect(companyPracticeApplication("Orchard Commerce", applications, "other")).toBeNull();
+    expect(companyPracticeApplication("Kestrel AI", applications)).toBe("other");
+    expect(companyPracticeApplication("Removed company", applications)).toBeNull();
+  });
   it("defaults to general practice and drops deleted or closed contexts", () => {
     for (const value of [null, "broken", "{}", JSON.stringify({ kind: "full", applicationId: "deleted" }), JSON.stringify({ kind: "question", questionId: "deleted", applicationId: null })]) {
       expect(readLastPractice(value, contexts)).toEqual({ kind: "full", applicationId: null });

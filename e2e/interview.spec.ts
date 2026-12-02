@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { appLink, expect, test } from "./demo";
 
 async function openPractice(page: Page) {
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview?view=prepare&prep=general");
   await expect(page.getByRole("combobox", { name: "Preparing for" })).toBeVisible();
   await page.getByRole("combobox", { name: "Preparing for" }).selectOption("general");
   return page.getByRole("navigation", { name: "Practice", exact: true });
@@ -81,12 +81,8 @@ test("a custom question can be rehearsed in a single-question mock", async ({ de
   await page.getByRole("button", { name: "Your answer", exact: true }).click();
   await expect(rolePlayHint).toBeHidden();
 
+  await page.evaluate(() => localStorage.setItem("jobsearch.mock-interview", JSON.stringify({ voice: false, maxFollowUps: 0 })));
   await page.getByRole("link", { name: "Practise question" }).click();
-  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
-  const handsFree = page.getByRole("checkbox", { name: "Hands-free" });
-  if (await handsFree.isVisible()) await handsFree.uncheck();
-  await page.getByRole("button", { name: "Start interview", exact: true }).click();
 
   const answer = "I invited five frequent users and five new customers so both perspectives were represented. Each group tested the same tasks and described where they got stuck.";
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(answer);
@@ -105,10 +101,6 @@ const betterQuestion = "How did you know the rollout actually helped customers?"
 async function rateInterview(page: Page) {
   await openPractice(page);
   await page.getByRole("link", { name: "Start mock interview" }).click();
-  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  const handsFree = page.getByRole("checkbox", { name: "Hands-free" });
-  if (await handsFree.isVisible()) await handsFree.uncheck();
-  await page.getByRole("button", { name: "Start interview", exact: true }).click();
   await page.getByRole("button", { name: "Type", exact: true }).click();
   const answer = "I interviewed 12 customers to understand where setup broke down. Then I piloted a simpler flow and measured whether more customers finished setup each week.";
   await page.getByRole("textbox", { name: "Your answer" }).fill(answer);

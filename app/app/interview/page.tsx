@@ -16,7 +16,7 @@ import { listMockSessionSummaries } from "@/lib/repos/mock-sessions";
 import { fullInterviewsFor, generalInterviewCard, fullPlanFor } from "@/lib/services/full-interview";
 import { matchCompetencies } from "@/lib/stories/competencies";
 import { companySlug } from "@/lib/interview/company-questions";
-import type { PausedPractice } from "@/lib/interview/launch";
+import { companyPracticeApplication, type PausedPractice } from "@/lib/interview/launch";
 import { listCompanyQuestions, listCustomQuestions, questionBank } from "./bank";
 import PreparationPage, { type Params } from "./preparation-page";
 import { PreparationWorkspace } from "./preparation-header";
@@ -42,20 +42,21 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const questionApplications = Object.fromEntries(storedQuestions.map((q) => [`role:${q.id}`, q.applicationId]));
   // Shared templates remain available in each role's Prepare view. Never silently choose
   // between two jobs at one company for a shared template on the landing page.
-  const company = companyQuestions.filter((q) => q.id.startsWith("role:") || liveApps.filter((a) => companySlug(a.company) === companySlug(q.company)).length === 1);
-  for (const q of company) if (!questionApplications[q.id]) questionApplications[q.id] = liveApps.find((a) => companySlug(a.company) === companySlug(q.company))?.id ?? "";
-  const questions = [...questionBank.questions, ...company, ...custom];
-  const validApplication = (id: string | null) => id === null || cards.some((c) => c.applicationId === id);
+  const activeCompanyQuestions = companyQuestions.filter((q) => q.id.startsWith("role:") ? liveApps.some((app) => app.id === questionApplications[q.id]) : liveApps.some((app) => companySlug(app.company) === companySlug(q.company)));
+  const company = activeCompanyQuestions.filter((q) => q.id.startsWith("role:") || companyPracticeApplication(q.company, liveApps, params.application) !== null);
+  for (const q of company) if (!questionApplications[q.id]) questionApplications[q.id] = companyPracticeApplication(q.company, liveApps, params.application) ?? "";
+  const allQuestions = [...questionBank.questions, ...activeCompanyQuestions, ...custom];
+  const validApplication = (id: string | null) => id === null || liveApps.some((app) => app.id === id);
   const labelFor = (id: string | null) => { const card = cards.find((c) => c.applicationId === id); return card ? `${card.company} · ${card.role}` : "General practice"; };
   const paused: PausedPractice[] = [
-    ...fullSessions.filter((s) => s.status === "running" && validApplication(s.applicationId)).map((s): PausedPractice => ({ id: s.id, context: { kind: "full", applicationId: s.applicationId }, label: labelFor(s.applicationId), updatedAt: s.updatedAt })),
-    ...quickSessions.filter((s) => questions.some((q) => q.id === s.questionId) && validApplication(s.applicationId)).map((s): PausedPractice => ({ id: s.id, context: { kind: "question", questionId: s.questionId, applicationId: s.applicationId }, label: questions.find((q) => q.id === s.questionId)!.text, updatedAt: s.updatedAt })),
+    ...fullSessions.filter((s) => settings && s.status === "running" && validApplication(s.applicationId) && (s.applicationId === null || cards.some((card) => card.applicationId === s.applicationId))).map((s): PausedPractice => ({ id: s.id, context: { kind: "full", applicationId: s.applicationId }, label: labelFor(s.applicationId), updatedAt: s.updatedAt })),
+    ...quickSessions.filter((s) => allQuestions.some((q) => q.id === s.questionId) && validApplication(s.applicationId)).map((s): PausedPractice => ({ id: s.id, context: { kind: "question", questionId: s.questionId, applicationId: s.applicationId }, label: allQuestions.find((q) => q.id === s.questionId)!.text, updatedAt: s.updatedAt })),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const plan = settings && general ? await fullPlanFor(db, userId, null, settings) : null;
   const bullets = projects.flatMap((p) => p.bullets);
   const evidenced = [...new Set(bullets.flatMap((b) => matchCompetencies(`${b.text} ${b.skills.join(" ")}`).map((m) => m.competency)))];
   return <PreparationWorkspace><div className={styles.workspace}>
-    <DirectStart userId={userId} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={questions.map((q) => ({ id: q.id, text: q.text }))} paused={paused} />
+    <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={allQuestions.map((q) => ({ id: q.id, text: q.text }))} paused={paused} />
     <nav className={ui.tabs} aria-label="Practice" data-prep-chrome="">
       <Link className={ui.tab} href="/app/interview" aria-current={!params.tab || params.tab === "behavioural" ? "page" : undefined}>Questions</Link><Link className={ui.tab} href="/app/interview?prep=general&tab=technical" aria-current={params.tab === "technical" ? "page" : undefined}>Technical</Link><Link className={ui.tab} href="/app/interview?prep=general&tab=casing" aria-current={params.tab === "casing" ? "page" : undefined}>Cases</Link>
     </nav>

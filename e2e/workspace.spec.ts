@@ -49,7 +49,7 @@ test("workspace pages have one main title without repeating navigation in an eye
   }
 
   await appLink(page, "Interview").click();
-  await expect(main.getByRole("combobox", { name: "Preparing for" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Start interview", exact: true })).toBeVisible();
   await expect(main.getByRole("heading", { name: "Interview prep" })).toHaveCount(0);
 
   await page.goto("/app/settings/sourcing");

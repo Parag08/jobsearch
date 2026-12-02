@@ -22,7 +22,7 @@ export interface MockSessionSummary { id: string; questionId: string; applicatio
 /** Bounded landing/history metadata: no candidate answers are shipped to the landing page. */
 export async function listMockSessionSummaries(db: DbClient, userId: string): Promise<MockSessionSummary[]> {
   const rows = await many(db.from(TABLE).select("id,question_id,status,updated_at,session:session->applicationId")
-    .eq("user_id", userId).order("updated_at", { ascending: false }).order("id").limit(HISTORY_LIMIT), TABLE, "list summaries");
+    .eq("user_id", userId).eq("status", "running").order("updated_at", { ascending: false }).order("id").limit(HISTORY_LIMIT), TABLE, "list summaries");
   return rows.map((r) => ({ id: r.id, questionId: r.question_id, applicationId: typeof r.session === "string" ? r.session : null, status: r.status, updatedAt: r.updated_at ?? "" }));
 }
 

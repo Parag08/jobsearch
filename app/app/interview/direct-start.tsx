@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FullInterviewCard } from "@/lib/services/full-interview";
-import { interviewPreferences, lastPracticeKey, launchHref, PREFERENCES_KEY, readLastPractice, type InterviewPreferences, type PausedPractice, type PracticeContext } from "@/lib/interview/launch";
+import { canLaunchPractice, interviewPreferences, lastPracticeKey, launchHref, PREFERENCES_KEY, readLastPractice, type InterviewPreferences, type PausedPractice, type PracticeContext } from "@/lib/interview/launch";
 import { TONES } from "@/lib/interview/mock";
 import { LANGS, recognitionCtor } from "./speech";
 import ui from "../ui.module.css";
 import styles from "./workspace.module.css";
 
-export function DirectStart({ userId, cards, general, maxTopics, firstQuestion, questions, paused }: { userId: string; cards: FullInterviewCard[]; general: FullInterviewCard | null; maxTopics: number; firstQuestion: string | null; questions: { id: string; text: string }[]; paused: PausedPractice[] }) {
+export function DirectStart({ userId, applications, cards, general, maxTopics, firstQuestion, questions, paused }: { userId: string; applications: { id: string; company: string; role: string }[]; cards: FullInterviewCard[]; general: FullInterviewCard | null; maxTopics: number; firstQuestion: string | null; questions: { id: string; text: string }[]; paused: PausedPractice[] }) {
   const [last, setLast] = useState<PracticeContext>({ kind: "full", applicationId: null });
   const [preferences, setPreferences] = useState(() => interviewPreferences(null));
   const [options, setOptions] = useState(false);
@@ -18,14 +18,18 @@ export function DirectStart({ userId, cards, general, maxTopics, firstQuestion, 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
     try {
-      setLast(readLastPractice(localStorage.getItem(lastPracticeKey(userId)), { applications: cards.flatMap((c) => c.applicationId ? [c.applicationId] : []), questions: questions.map((q) => q.id) }));
+      setLast(readLastPractice(localStorage.getItem(lastPracticeKey(userId)), { applications: applications.map((app) => app.id), questions: questions.map((q) => q.id) }));
       setPreferences(interviewPreferences(JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "null")));
     } catch { /* General, typed practice works without browser storage. */ }
-  }, [userId, cards, questions]);
+  }, [userId, applications, questions]);
+  const available = { full: Boolean(general), applications: applications.map((app) => app.id), questions: questions.map((q) => q.id) };
+  const fallback: PracticeContext = general || !questions[0] ? { kind: "full", applicationId: null } : { kind: "question", applicationId: null, questionId: questions[0].id };
+  const fresh = canLaunchPractice(last, available) ? last : fallback;
   const featured = paused[0];
-  const context = featured?.context ?? last;
+  const context = featured?.context ?? fresh;
   const card = context.applicationId ? cards.find((c) => c.applicationId === context.applicationId) : general;
-  const label = card?.applicationId ? `${card.company} · ${card.role}` : "General practice";
+  const application = applications.find((app) => app.id === context.applicationId);
+  const label = application ? `${application.company} · ${application.role}` : "General practice";
   const question = context.kind === "question" ? questions.find((q) => q.id === context.questionId)?.text : context.applicationId ? null : firstQuestion;
   function update(next: Partial<InterviewPreferences>) {
     const value = { ...preferences, ...next };
@@ -35,7 +39,7 @@ export function DirectStart({ userId, cards, general, maxTopics, firstQuestion, 
   return <div className={styles.landing} data-prep-chrome="">
     <section className={styles.startCard} aria-label="Start practice">
       <div><p className={ui.mono}>{context.kind === "question" ? "Single question" : "Full interview"}{featured ? " · In progress" : ""}</p><h1>{label}</h1><p className={ui.sub}>{context.kind === "full" ? `Up to ${Math.min(maxTopics, card?.topics ?? maxTopics)} topics · ` : "With follow-ups · "}{preferences.input === "voice" ? "Voice" : "Type"} answers</p>
-        <div className={styles.startActions}>{general ? <Link className={ui.btn} data-primary="" href={launchHref(context, featured ? "resume" : "start", featured?.id)}>{featured ? "Resume interview" : "Start interview"}</Link> : <p className={ui.sub}>Full interviews are unavailable. Practise any question below.</p>}<button type="button" className={ui.textBtn} aria-expanded={options} onClick={() => setOptions(!options)}>Options</button>{featured && <Link className={ui.textBtn} href={launchHref(last)}>Start fresh</Link>}</div>
+        <div className={styles.startActions}>{canLaunchPractice(context, available) ? <Link className={ui.btn} data-primary="" href={launchHref(context, featured ? "resume" : "start", featured?.id)}>{featured ? "Resume interview" : "Start interview"}</Link> : <p className={ui.sub}>Practice is unavailable. Add a question below.</p>}<button type="button" className={ui.textBtn} aria-expanded={options} onClick={() => setOptions(!options)}>Options</button>{featured && canLaunchPractice(fresh, available) && <Link className={ui.textBtn} href={launchHref(fresh)}>Start fresh</Link>}</div>
       </div>
       {question && <div className={styles.startPreview}><p className={ui.sub}>{featured ? "Continue with" : "Starts with"}</p><b>{question}</b></div>}
       {options && <section className={styles.inlineOptions} aria-label="Interview options">

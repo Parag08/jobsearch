@@ -129,6 +129,7 @@ export default async function Interview({ searchParams, embedded = false }: { se
           env={env}
           entry={{ ...entry, role: application?.role ?? entry.role }}
           applicationId={application?.id}
+          preparationView={params.view === "prepare"}
           card={card}
           topics={plan?.topics ?? []}
           settings={settings}
@@ -160,7 +161,7 @@ export default async function Interview({ searchParams, embedded = false }: { se
                 card={generalCard}
                 settings={settings}
                 full={params.full === "1"}
-                base={{ prep: GENERAL, tab: "behavioural" }}
+                base={{ prep: GENERAL, tab: "behavioural", ...(params.view === "prepare" ? { view: "prepare" } : {}) }}
                 title="Full practice interview"
                 line={`A general behavioural interview, ${settings ? `up to ${settings.maxTopics} questions` : "several questions"}, starting with what you have practised least. It follows your answers and ends in one debrief.`}
                 topics={plan?.topics ?? []}
@@ -234,7 +235,7 @@ async function FullLead({
       </div>
       <div className={styles.leadActions}>
         <details><summary className={ui.textBtn}>View topics</summary><ol>{topics.map((topic) => <li key={topic.id}>{topic.text}</li>)}</ol></details>
-        <MockLaunchLink href={launchHref({ kind: "full", applicationId: card.applicationId }, card.runningId ? "resume" : "start", card.runningId ?? undefined)}>
+        <MockLaunchLink href={`${launchHref({ kind: "full", applicationId: card.applicationId }, card.runningId ? "resume" : "start", card.runningId ?? undefined)}${base.view === "prepare" ? "&view=prepare" : ""}`}>
           {card.runningId ? "Resume interview" : "Start mock interview"}
         </MockLaunchLink>
       </div>
@@ -261,6 +262,7 @@ function CompanyPrep({
   caseId,
   caseType,
   applicationId,
+  preparationView,
   topics,
 }: {
   env: Record<string, string | undefined>;
@@ -279,9 +281,10 @@ function CompanyPrep({
   caseId?: string;
   caseType?: string;
   applicationId?: string;
+  preparationView?: boolean;
   topics: { id: string; text: string }[];
 }) {
-  const base = { prep: entry.slug, ...(applicationId ? { application: applicationId } : {}) };
+  const base = { prep: entry.slug, ...(preparationView ? { view: "prepare" } : {}), ...(applicationId ? { application: applicationId } : {}) };
   const n = card?.topics ?? questions.length;
   const asked = settings && settings.maxTopics < n ? ` (${settings.maxTopics} asked)` : "";
   const line =

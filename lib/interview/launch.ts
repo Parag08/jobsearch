@@ -1,9 +1,23 @@
 import { TONES, MIN_FOLLOW_UPS, MAX_FOLLOW_UPS, type Tone } from "./mock";
+import { companySlug } from "./company-questions";
 
 export type PracticeContext = { kind: "full"; applicationId: string | null } | { kind: "question"; questionId: string; applicationId: string | null };
 export interface PausedPractice { id: string; context: PracticeContext; label: string; updatedAt: string }
 export const PREFERENCES_KEY = "jobsearch.mock-interview";
 export const lastPracticeKey = (userId: string) => `jobsearch.interview:last:${userId}`;
+
+/** Quick practice must not depend on the full-interview feature's configuration. */
+export function canLaunchPractice(context: PracticeContext, available: { full: boolean; applications: string[]; questions: string[] }): boolean {
+  if (context.applicationId !== null && !available.applications.includes(context.applicationId)) return false;
+  return context.kind === "full" ? available.full : available.questions.includes(context.questionId);
+}
+
+/** A shared template cannot silently choose between two jobs at the same company. */
+export function companyPracticeApplication(company: string, applications: { id: string; company: string }[], requested?: string): string | null {
+  const matching = applications.filter((app) => companySlug(app.company) === companySlug(company));
+  if (requested) return matching.find((app) => app.id === requested)?.id ?? null;
+  return matching.length === 1 ? matching[0].id : null;
+}
 
 /** A remembered choice is a convenience, never authority to use a removed question or job. */
 export function readLastPractice(raw: string | null, available: { applications: string[]; questions: string[] }): PracticeContext {

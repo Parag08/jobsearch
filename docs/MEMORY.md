@@ -6,7 +6,9 @@ Keep this file updated at the end of every working session: what was done, decis
 
 The Interview landing now starts General practice directly, remembers a valid per-user last context, resumes owned full/question sessions by exact ID, and lists one Start/Resume per application. Questions have direct Practise/title actions and optional modal Notes; edits save before practice and still guard closing. Options are inline, default to Type/Neutral/spoken questions off, and never request the mic on entry. Existing preparation/history/technical/case URLs stay available. The AgentAvatar renderer, scoring and per-turn server actions are reused, not replaced.
 
-Fresh sessions retain paused sessions (including quick mocks older than a day); unfinished sessions remain accessible from the landing. Joining replaces the URL with its resume ID; drafts and elapsed time remain browser-local, separate from server transcript writes. No migration or provider change. New domain and click-count regressions accompany this work; browser/full-suite verification and QA handoff are pending.
+Fresh sessions retain paused sessions (including quick mocks older than a day); unfinished sessions remain accessible from the landing. Joining replaces the URL with its resume ID; drafts and elapsed time remain browser-local, separate from server transcript writes. No migration or provider change.
+
+PR #83 merged before its final CI/QA. A follow-up from merged main updates chooser/setup regressions, retains optional Prepare return paths, and fixes six reviewed edges: explicit shared-question roles, immediate-reload draft flush, running-only paused lists, report-to-fresh-session URLs, quick-only Resume, and application Start availability. Unit red/green regressions cover context/availability and finished-session filtering; immediate-reload and old-report E2Es reproduced failures before the fixes. All 1,433 units, typecheck, production build and all 87 E2Es pass, including shared-company role resume. Hosted CI and QA handoff remain; Parag merges.
 
 ## 2026-12-01 - Interview workspace integration
 

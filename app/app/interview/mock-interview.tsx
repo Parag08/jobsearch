@@ -2,6 +2,7 @@
 
 import { endOfTurnMs, type TurnSettings } from "@/lib/interview/turn-taking";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { discardMockAction, endMockAction, mockFeedbackAction, mockTurnAction, startMockAction, type MockFeedbackResult } from "../actions";
 import { MAX_FOLLOW_UPS, MIN_FOLLOW_UPS, TONES, canScore, type MockSession, type ProbeKind, type Tone, type Verdict } from "@/lib/interview/mock";
 import { agentState, captionWindow, rmsLevel, type AgentState } from "@/lib/interview/agent";
@@ -80,6 +81,8 @@ interface Settings {
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export function MockInterview({ questionId, applicationId, questionText, turn, context = "General practice", onClose = () => {}, autoStart = false, resumeId = null, userId }: { questionId: string; applicationId?: string; questionText: string; turn: TurnSettings | null; context?: string; onClose?: () => void; autoStart?: boolean; resumeId?: string | null; userId?: string }) {
+  const params = useSearchParams();
+  const directLanding = autoStart && params.get("view") !== "prepare";
   const [preferencesReady, setPreferencesReady] = useState(false);
   const joined = useRef(false);
   const micAllowed = useRef(false);
@@ -732,7 +735,8 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   useEffect(() => {
     if (!autoStart || !preferencesReady || joined.current) return;
     joined.current = true;
-    if (resumeId) void resumeSaved(resumeId); else void start();
+    const previous = params.get("view") === "prepare" ? savedId : null;
+    if (resumeId || previous) void resumeSaved(resumeId ?? previous!); else void start();
     // Join once; replacing the URL with its durable session ID is not a second start.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, preferencesReady]);
@@ -754,6 +758,19 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     }, 250);
     return () => clearTimeout(timer);
   }, [session, draft, interim]);
+
+  useEffect(() => {
+    const flush = () => {
+      const id = sessionIdRef.current;
+      if (!id || sessionRef.current?.status !== "running") return;
+      try {
+        sessionStorage.setItem(`interview:draft:${id}`, `${draftRef.current} ${interimRef.current}`.trim());
+        sessionStorage.setItem(`interview:clock:${id}`, String(clockRef.current));
+      } catch { /* The explicit leave control reports unavailable storage. */ }
+    };
+    window.addEventListener("pagehide", flush);
+    return () => { flush(); window.removeEventListener("pagehide", flush); };
+  }, []);
 
   useEffect(() => {
     if (!sessionIdRef.current || session?.status !== "running") return;
@@ -778,7 +795,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
 
   return (
     <div className={styles.room}>
-      <div className={styles.roomHead}><div><b>{context}</b><p>Single-question mock · {fmt(clock)}</p></div><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { if (done) onClose(); else if (autoStart) saveAndLeave(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to Interview" : autoStart ? "Pause & leave" : "Leave"}</button></div>
+      <div className={styles.roomHead}><div><b>{context}</b><p>Single-question mock · {fmt(clock)}</p></div><button type="button" className={ui.textBtn} disabled={busy !== null} onClick={() => { if (done) onClose(); else if (directLanding) saveAndLeave(); else { pause(); setLeaveOpen(true); } }}>{done ? directLanding ? "Back to Interview" : "Back to prepare" : directLanding ? "Pause & leave" : "Leave"}</button></div>
       <div className={styles.roomHead}><span className={ui.sub}>Question with follow-ups</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : "Sent answers saved"}</span></div>
       <div className={styles.roomStage} data-state={live}>
         <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { appLink, expect, test } from "./demo";
 
 async function preparation(page: Page) {
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview?view=prepare&prep=general");
   await page.getByRole("combobox", { name: "Preparing for" }).selectOption("general");
 }
 
@@ -12,11 +12,18 @@ function questionLinks(page: Page) {
 
 async function fullRoom(page: Page) {
   await page.getByRole("link", { name: /^(Start mock interview|Resume interview)$/ }).click();
-  const setup = page.getByRole("dialog", { name: "Mock setup" });
-  await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await setup.getByRole("button", { name: /^(Start interview|Resume interview)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Question material" })).toBeHidden();
+}
+
+async function practiceOptions(page: Page, options: Record<string, unknown> = {}) {
+  await page.evaluate((values) => localStorage.setItem("jobsearch.mock-interview", JSON.stringify({ input: "type", tone: "neutral", voice: false, handsFree: true, lang: "en-US", maxFollowUps: 3, ...values })), options);
+}
+
+async function questionRoom(page: Page, maxFollowUps = 3) {
+  await practiceOptions(page, { maxFollowUps });
+  await page.getByRole("link", { name: "Practise question" }).click();
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
 }
 
 test("question search, independent drafts and dirty-navigation recovery", async ({ demo: page }) => {
@@ -95,7 +102,7 @@ test("a company with two applications requires an explicit role selection", asyn
   await page.getByRole("button", { name: "Pick role Product Manager, Growth", exact: true }).click();
   await page.getByRole("button", { name: "Prepare 1 kit", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/applications\//);
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview?view=prepare&prep=general");
 
   const company = page.getByRole("combobox", { name: "Preparing for" });
   await company.selectOption({ label: "Orchard Commerce" });
@@ -115,10 +122,7 @@ test("a company with two applications requires an explicit role selection", asyn
   }
   await questionLinks(page).filter({ hasText: "Why this role" }).click();
   const otherRolePrompt = await page.getByRole("heading", { name: /Why the .* role at Orchard Commerce/ }).innerText();
-  await page.getByRole("link", { name: "Practise question" }).click();
-  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
-  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  await questionRoom(page, Number("0"));
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I led an onboarding pilot after interviewing customers about the hand-offs. I chose a shared queue with support and tracked how quickly customers received help through the new process.");
   await page.getByRole("button", { name: "Send answer", exact: true }).click();
   await page.getByRole("button", { name: "Back to prepare" }).click();
@@ -131,8 +135,9 @@ test("a company with two applications requires an explicit role selection", asyn
 });
 
 test("a searched question keeps written notes separate from its reference and rebuilt role-play", async ({ demo: page }) => {
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview?view=prepare&prep=general");
   await page.getByRole("combobox", { name: "Preparing for" }).selectOption({ label: "Kestrel AI" });
+  await expect(page.getByRole("navigation", { name: "Interview workspace" }).getByRole("link", { name: "Prepare", exact: true })).toHaveAttribute("href", /prep=kestrel-ai/);
   const search = page.getByRole("searchbox", { name: "Find a question" });
   await search.fill("product decision");
   const links = questionLinks(page);
@@ -180,16 +185,13 @@ test("a searched question keeps written notes separate from its reference and re
 });
 
 test("past sessions keeps a company's question practice out of other preparation contexts", async ({ demo: page }) => {
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview?view=prepare&prep=general");
   const company = page.getByRole("combobox", { name: "Preparing for" });
   await company.selectOption({ label: "Kestrel AI" });
   await questionLinks(page).filter({ hasText: "Your background" }).click();
   const prompt = "Walk me through your background.";
   await expect(page.getByRole("heading", { name: prompt, exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Practise question" }).click();
-  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
-  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  await questionRoom(page, Number("0"));
   const response = "I moved from operations to product after leading a customer research pilot. I mapped the team's hand-offs and tracked how quickly customers received help.";
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(response);
   await page.getByRole("button", { name: "Send answer", exact: true }).click();
@@ -357,10 +359,7 @@ for (const full of [false, true]) {
     if (full) await fullRoom(page);
     else {
       await questionLinks(page).nth(0).click();
-      await page.getByRole("link", { name: "Practise question" }).click();
-      const setup = page.getByRole("dialog", { name: "Practise question" });
-      await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-      await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+      await questionRoom(page, 3);
     }
     await page.getByRole("button", { name: "Voice", exact: true }).click();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("test-speech", { detail: "the incorrect original words" })));
@@ -382,8 +381,6 @@ test("an ended short question mock stays finished when reopened", async ({ demo:
     await page.getByRole("link", { name: "Practise question" }).click();
   };
   await start();
-  await page.getByRole("dialog", { name: "Practise question" }).getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await page.getByRole("button", { name: "Start interview", exact: true }).click();
   const short = "I only started this thought.";
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(short);
   await page.getByRole("button", { name: "End & review", exact: true }).click();
@@ -392,7 +389,6 @@ test("an ended short question mock stays finished when reopened", async ({ demo:
   await expect(notice).toBeVisible();
   await page.getByRole("button", { name: "Back to prepare", exact: true }).click();
   await start();
-  await page.getByRole("button", { name: "Resume interview", exact: true }).click();
   await expect(notice).toBeVisible();
   await expect(page.getByRole("button", { name: "Send answer", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Show transcript", exact: true }).click();
@@ -412,7 +408,7 @@ test("a job-plan bank topic reopens that exact general-practice question", async
   const href = await bankTopic.getAttribute("href");
   await bankTopic.click();
   await expect(page).toHaveURL(new RegExp(href!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  await expect(page.getByRole("combobox", { name: "Preparing for" })).toHaveValue("general");
+  await expect(page.getByRole("dialog", { name: "Question notes", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: prompt, exact: true })).toBeVisible();
 });
 
@@ -433,10 +429,8 @@ test("switching to Type during spoken playback cannot restart the microphone", a
   await page.route("**/api/tts", (route) => route.fulfill({ status: 501, body: "" }));
   await page.reload();
   await preparation(page);
+  await practiceOptions(page, { input: "voice", voice: true });
   await page.getByRole("link", { name: "Start mock interview", exact: true }).click();
-  const setup = page.getByRole("dialog", { name: "Mock setup" });
-  await setup.getByRole("combobox", { name: /Your answers/ }).selectOption("voice");
-  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { finishSpeech?: unknown }).finishSpeech)).toBe("function");
   const corrected = "I am typing my own answer while the interviewer finishes speaking.";
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(corrected);
@@ -450,7 +444,7 @@ test("switching to Type during spoken playback cannot restart the microphone", a
 });
 
 test("a stale application bookmark uses the role resolved by the preparation page", async ({ demo: page }) => {
-  await page.goto("/app/interview?prep=orchard-commerce&application=closed-role&q=company:orchard-commerce:role&mock=1");
+  await page.goto("/app/interview?view=prepare&prep=orchard-commerce&application=closed-role&q=company:orchard-commerce:role&mock=1");
   const setup = page.getByRole("dialog", { name: "Practise question" });
   await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
   await setup.getByRole("button", { name: "Start interview", exact: true }).click();
@@ -459,7 +453,7 @@ test("a stale application bookmark uses the role resolved by the preparation pag
 });
 
 test("past sessions shows a date and a single score denominator for both mock types", async ({ demo: page }) => {
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview?view=prepare&prep=general");
   await page.getByRole("combobox", { name: "Preparing for" }).selectOption({ label: "Kestrel AI" });
   const answer = "I led an onboarding pilot after interviewing customers about the hand-offs. I worked with support to test a shared queue and tracked how quickly customers received help.";
 
@@ -471,10 +465,7 @@ test("past sessions shows a date and a single score denominator for both mock ty
   await page.getByRole("button", { name: "Back to prepare" }).click();
 
   await questionLinks(page).filter({ hasText: "Your background" }).click();
-  await page.getByRole("link", { name: "Practise question" }).click();
-  await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await page.getByRole("combobox", { name: "Most follow-up questions" }).selectOption("0");
-  await page.getByRole("button", { name: "Start interview", exact: true }).click();
+  await questionRoom(page, Number("0"));
   await page.getByRole("textbox", { name: "Your answer", exact: true }).fill(answer);
   await page.getByRole("button", { name: "Send answer", exact: true }).click();
   await page.getByRole("button", { name: "Back to prepare" }).click();
@@ -551,11 +542,9 @@ test("hands-free completion saves the current duration rather than the microphon
   await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
   await page.clock.install();
   await preparation(page);
+  await practiceOptions(page, { input: "voice" });
   await page.getByRole("link", { name: "Start mock interview", exact: true }).click();
-  const setup = page.getByRole("dialog", { name: "Mock setup" });
-  await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await setup.getByRole("combobox", { name: /Your answers/ }).selectOption("voice");
-  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+  await page.getByRole("button", { name: "Voice", exact: true }).click();
   for (let turn = 0; turn < 2; turn++) {
     await expect(page.getByRole("button", { name: "Voice", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { testMic: unknown }).testMic))).toBe(true);
@@ -572,7 +561,7 @@ test("hands-free completion saves the current duration rather than the microphon
 });
 
 test("starting a full mock while changing company cannot open the previous company", async ({ demo: page }) => {
-  await page.goto("/app/interview?prep=kestrel-ai");
+  await page.goto("/app/interview?view=prepare&prep=kestrel-ai");
   const company = page.getByRole("combobox", { name: "Preparing for" });
   const name = { name: "Start mock interview", exact: true };
   const start = page.getByRole("link", name).or(page.getByRole("button", name));
@@ -596,8 +585,7 @@ test("starting a full mock while changing company cannot open the previous compa
       await expect(company).toHaveValue("orchard-commerce");
     }
     await start.click();
-    const setup = page.getByRole("dialog", { name: "Mock setup" });
-    await expect(setup, "Mock setup must belong to the selected company").toContainText("Orchard Commerce");
+    await expect(page.locator("[data-interview-room]"), "The live room belongs to the selected company").toContainText("Orchard Commerce");
   } finally {
     release();
   }
@@ -605,13 +593,9 @@ test("starting a full mock while changing company cannot open the previous compa
 
 async function beginTimedQuickMock(page: Page, followUps: string) {
   await page.clock.install();
-  await page.goto("/app/interview?prep=kestrel-ai");
+  await page.goto("/app/interview?view=prepare&prep=kestrel-ai");
   await questionLinks(page).filter({ hasText: "Your background" }).click();
-  await page.getByRole("link", { name: "Practise question" }).click();
-  const setup = page.getByRole("dialog", { name: "Practise question" });
-  await setup.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
-  await setup.getByRole("combobox", { name: "Most follow-up questions" }).selectOption(followUps);
-  await setup.getByRole("button", { name: "Start interview", exact: true }).click();
+  await questionRoom(page, Number(followUps));
   await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
   await page.clock.fastForward(27_000);
   const clock = page.getByText(/^Single-question mock · \d+:\d{2}$/);
@@ -632,7 +616,6 @@ test("saving an unfinished quick mock keeps elapsed time locally without rewriti
   page.off("request", observe);
   expect(writes).toEqual([]);
   await page.getByRole("link", { name: "Practise question" }).click();
-  await page.getByRole("button", { name: "Resume interview", exact: true }).click();
   await expect(clock).toHaveText(elapsed);
   await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue("An unfinished answer I will continue.");
 });
@@ -672,7 +655,6 @@ test("resuming an ended unscored quick mock restores its elapsed time", async ({
   await page.getByRole("button", { name: "Back to prepare", exact: true }).click();
   await page.reload();
   await page.getByRole("link", { name: "Practise question" }).click();
-  await page.getByRole("button", { name: "Resume interview", exact: true }).click();
   await expect(notice).toBeVisible();
   await expect(clock, "Resumed quick mock retains the original elapsed time").toHaveText(elapsed);
 });
@@ -697,7 +679,7 @@ test("history review of a scored quick mock shows its duration", async ({ demo: 
 
 test("a stale question bookmark cannot silently show another question under the missing ID", async ({ demo: page }) => {
   const staleId = "missing-demo-question";
-  await page.goto(`/app/interview?prep=general&q=${staleId}`);
+  await page.goto(`/app/interview?view=prepare&prep=general&q=${staleId}`);
   const notice = page.getByText(/question (?:was )?not found|question (?:is )?no longer available|unknown question/i);
   const selected = questionLinks(page).and(page.locator('[aria-current="true"]'));
   await expect.poll(async () => {
