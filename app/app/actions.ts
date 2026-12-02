@@ -19,6 +19,8 @@ import { setModelAnswer } from "@/lib/services/model-answers";
 import { deliverySignals, numberDrift, overallScore, type DeliverySignals, type Scores } from "@/lib/interview/score";
 import { parseJsonLoose, retryAfterSeconds } from "@/lib/adapters/llm-http";
 import { findQuestion } from "./interview/bank";
+import { storedRoleIdOf } from "@/lib/interview/role-questions";
+import { getRoleQuestion } from "@/lib/repos/role-questions";
 import { cleanQuestionText, customQuestionId, customQuestionMaxCharsFromEnv, storedIdOf } from "@/lib/interview/custom-questions";
 import { addCustomQuestion, removeCustomQuestion } from "@/lib/repos/custom-questions";
 import { findCase } from "./interview/cases";
@@ -676,7 +678,14 @@ function mockDuration(session: MockSession, measured: unknown): number | undefin
 export async function resumeMockAction(input: { sessionId: string; questionId: string; applicationId?: string }): Promise<MockTurnResult> {
   const { db, userId } = await ws();
   const session = await loadMock(db, userId, input.sessionId);
-  if (!session || session.questionId !== input.questionId || (input.applicationId !== undefined && session.applicationId !== input.applicationId)) return { error: LOST };
+  if (!session || session.questionId !== input.questionId) return { error: LOST };
+  if (input.applicationId !== undefined && session.applicationId !== input.applicationId) {
+    // Older prepared-question sessions omitted applicationId, but their owned
+    // role question still records it. Shared company templates cannot do this.
+    const roleId = session.applicationId === undefined ? storedRoleIdOf(session.questionId) : null;
+    const recorded = roleId ? await getRoleQuestion(db, userId, roleId).catch(() => null) : null;
+    if (recorded?.applicationId !== input.applicationId) return { error: LOST };
+  }
   return { sessionId: input.sessionId, session };
 }
 

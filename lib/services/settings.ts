@@ -50,11 +50,12 @@ const MODELS_URL = "https://ai-gateway.vercel.sh/v1/models";
 /**
  * The catalogue with this plan's eligibility (the keyed `include_availability` call). That call is
  * rate limited per team, so on any failure the public list is used and eligibility is unknown.
+ * Discovery is optional: a stalled catalogue must not hold the settings page open indefinitely.
  */
-export async function loadCatalog(apiKey: string | undefined, doFetch: typeof fetch = fetch): Promise<{ models: CatalogModel[]; eligibilityKnown: boolean }> {
+export async function loadCatalog(apiKey: string | undefined, doFetch: typeof fetch = fetch, timeoutMs = 2_000): Promise<{ models: CatalogModel[]; eligibilityKnown: boolean }> {
   if (apiKey) {
     try {
-      const res = await doFetch(`${MODELS_URL}?include_availability`, { headers: { authorization: `Bearer ${apiKey}` }, cache: "no-store" });
+      const res = await doFetch(`${MODELS_URL}?include_availability`, { headers: { authorization: `Bearer ${apiKey}` }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) {
         const models = parseCatalog(await res.json());
         if (models.length) return { models, eligibilityKnown: models.some((m) => m.eligible !== null) };
@@ -64,7 +65,7 @@ export async function loadCatalog(apiKey: string | undefined, doFetch: typeof fe
     }
   }
   try {
-    const res = await doFetch(MODELS_URL, { cache: "no-store" });
+    const res = await doFetch(MODELS_URL, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     const models = res.ok ? parseCatalog(await res.json()).map((m) => ({ ...m, eligible: null })) : [];
     return { models, eligibilityKnown: false };
   } catch {
