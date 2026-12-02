@@ -49,9 +49,6 @@ export interface SaveToPipelineResult {
 /** The application's external_ref for a sourced role, so it is found again. */
 export const sourcedRef = (jobId: string) => `sourced:${jobId}`;
 
-/** The sourced role id behind an application's external_ref, or null for any other ref. */
-export const sourcedJobIdOf = (ref: string | null): string | null => (ref?.startsWith("sourced:") ? ref.slice("sourced:".length) : null);
-
 export async function saveToPipeline(
   deps: SaveToPipelineDeps,
   userId: string,
