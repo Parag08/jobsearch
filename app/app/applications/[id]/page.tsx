@@ -23,7 +23,7 @@ import { getSourcingKit } from "@/lib/services/sourcing-kits";
 import { getSafeEvidence, getSourcingCompany } from "@/lib/repos/sourcing";
 import { SafeKitView } from "./safe-kit-view";
 import { launchHref } from "@/lib/interview/launch";
-import { fullInterviewSettingsFromEnv } from "@/lib/interview/full-plan";
+import { optionalFullInterviewSettings } from "@/lib/interview/full-plan";
 import { fullPlanFor } from "@/lib/services/full-interview";
 
 /**
@@ -90,7 +90,7 @@ export default async function ApplicationPage({
   ]);
   const today = new Date().toISOString().slice(0, 10);
   const followUpDays = applyFollowUpDaysFromEnv(env);
-  const fullSettings = fullInterviewSettingsFromEnv(env);
+  const fullSettings = app.closedReason === null ? optionalFullInterviewSettings(env) : null;
   const interviewPlan = app.closedReason === null && fullSettings ? await fullPlanFor(db, userId, app.id, fullSettings) : null;
   const letterFrozen = app.appliedAt !== null;
   const bullets = projects.flatMap((p) => p.bullets);
