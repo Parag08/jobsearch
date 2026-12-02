@@ -187,7 +187,7 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionId, applicationId]);
 
-  useEffect(() => () => { gen.current += 1; stopListening(); stopSpeaking(); clearSilence(); }, []);
+  useEffect(() => () => { flushProgress(); gen.current += 1; stopListening(); stopSpeaking(); clearSilence(); }, []);
 
   // Captions, the mic meter and the clock refresh ~10 times a second while in the room.
   useEffect(() => {
@@ -759,17 +759,20 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     return () => clearTimeout(timer);
   }, [session, draft, interim]);
 
+  function flushProgress() {
+    const id = sessionIdRef.current;
+    if (!id || sessionRef.current?.status !== "running") return;
+    try {
+      sessionStorage.setItem(`interview:draft:${id}`, `${draftRef.current} ${interimRef.current}`.trim());
+      sessionStorage.setItem(`interview:clock:${id}`, String(clockRef.current));
+    } catch { /* The explicit leave control reports unavailable storage. */ }
+  }
+
   useEffect(() => {
-    const flush = () => {
-      const id = sessionIdRef.current;
-      if (!id || sessionRef.current?.status !== "running") return;
-      try {
-        sessionStorage.setItem(`interview:draft:${id}`, `${draftRef.current} ${interimRef.current}`.trim());
-        sessionStorage.setItem(`interview:clock:${id}`, String(clockRef.current));
-      } catch { /* The explicit leave control reports unavailable storage. */ }
-    };
-    window.addEventListener("pagehide", flush);
-    return () => { flush(); window.removeEventListener("pagehide", flush); };
+    window.addEventListener("pagehide", flushProgress);
+    // The main cleanup flushes before stopping speech clears the interim words.
+    return () => window.removeEventListener("pagehide", flushProgress);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

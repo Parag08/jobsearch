@@ -183,6 +183,7 @@ export function FullInterview({
       );
     });
     return () => {
+      flushProgress();
       off();
       gen.current += 1;
       stopListening();
@@ -610,17 +611,20 @@ export function FullInterview({
     return () => clearTimeout(timer);
   }, [sessionId, session?.status, draft, interim]);
 
+  function flushProgress() {
+    const id = idRef.current;
+    if (!id || sessionRef.current?.status !== "running") return;
+    try {
+      sessionStorage.setItem(`interview:full:${id}`, `${draftRef.current} ${interimRef.current}`.trim());
+      sessionStorage.setItem(`interview:full-clock:${id}`, String(clockRef.current));
+    } catch { /* The explicit leave control reports unavailable storage. */ }
+  }
+
   useEffect(() => {
-    const flush = () => {
-      const id = idRef.current;
-      if (!id || sessionRef.current?.status !== "running") return;
-      try {
-        sessionStorage.setItem(`interview:full:${id}`, `${draftRef.current} ${interimRef.current}`.trim());
-        sessionStorage.setItem(`interview:full-clock:${id}`, String(clockRef.current));
-      } catch { /* The explicit leave control reports unavailable storage. */ }
-    };
-    window.addEventListener("pagehide", flush);
-    return () => { flush(); window.removeEventListener("pagehide", flush); };
+    window.addEventListener("pagehide", flushProgress);
+    // The main cleanup flushes before stopping speech clears the interim words.
+    return () => window.removeEventListener("pagehide", flushProgress);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
