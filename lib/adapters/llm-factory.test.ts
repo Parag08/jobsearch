@@ -171,14 +171,14 @@ describe("RoutedLlm", () => {
 describe("withLedger", () => {
   it("extractJd logs module 'process-jd' with the provider's model and token counts", async () => {
     const { fetch } = stubFetch(json(geminiBody(JSON.stringify(jd))));
-    const inner = new GeminiLlm({ apiKey: "g", model: "gemini-2.0-flash", fetch });
+    const inner = new GeminiLlm({ apiKey: "g", model: "gemini-2.5-flash-lite", fetch });
     const logged: Parameters<LedgerLogFn>[0][] = [];
     const llm = withLedger(inner, (e) => {
       logged.push(e);
     });
 
     await expect(llm.extractJd("raw")).resolves.toEqual(jd);
-    expect(logged).toEqual([{ module: "process-jd", model: "gemini-2.0-flash", tokensIn: 10, tokensOut: 5 }]);
+    expect(logged).toEqual([{ module: "process-jd", model: "gemini-2.5-flash-lite", tokensIn: 10, tokensOut: 5 }]);
     expect(LEDGER_MODULES.extractJd).toBe("process-jd");
   });
 
@@ -213,7 +213,7 @@ describe("withLedger", () => {
     const seen: LlmUsage[] = [];
     llm.onUsage((u) => seen.push(u));
     await llm.extractJd("raw");
-    expect(llm.lastUsage).toEqual({ tokensIn: 10, tokensOut: 5, model: "gemini-2.0-flash" });
+    expect(llm.lastUsage).toEqual({ tokensIn: 10, tokensOut: 5, model: "gemini-3.6-flash" });
     expect(seen).toHaveLength(1);
   });
 
@@ -224,7 +224,7 @@ describe("withLedger", () => {
       logged.push(`${e.module}:${e.model}`);
     });
     await llm.extractJd("raw");
-    expect(logged).toEqual(["process-jd:gemini-2.0-flash"]);
+    expect(logged).toEqual(["process-jd:gemini-3.6-flash"]);
   });
 });
 
