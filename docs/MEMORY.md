@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Settings Advanced client navigation
+
+Clicking Advanced from another Settings section intermittently left the page on Job search (~50–80% failure in isolation, also hitting the hands-free E2E under load). `SettingsPage` awaited `loadCatalog` at the page root while `/app/settings` has `loading.tsx`, causing Next.js 15.5.29's same-path query-string navigation to stream in two chunks separated by the catalog fetch (~80–120ms) and intermittently drop the client transition; PR #87's 2s lookup bound does not prevent this. Moved async section loading into a `<Suspense key={section}>` child inside `SettingsFrame` and added `SettingsSectionReady` so hash-fragment jumps still open and focus controls once the section mounts. Verified with typecheck, 1,458 unit tests, 20x hands-free E2E, 3x Settings E2E (48/48), and repeated full E2E runs (92/92). PR opened for QA before Parag reviews and merges.
+
 ## 2026-12-02 - Pipeline analytics (Overview › Analytics)
 
 Designed first on a canvas ("JobSearch — Pipeline analytics view": desktop, phone, empty state), then built on branch `feat/pipeline-analytics`. New third Overview tab: totals, a Sankey of applied → shortlisted → interviewed → final round → offer with rejected / no reply / withdrawn / waiting branching off at each stage, clickable bands listing their applications, stage-by-stage rates with the biggest drop-off, weekly applications with median days to reply / interview / offer, and shortlist rate by referral / careers page / job board. Range and role-family filters.
