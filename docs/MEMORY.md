@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Full interview Pause & leave
+
+A second press while the landing refresh was in flight could strand the full room on both desktop and phone. Direct full and single-question room exits now load `/app/interview` in one browser navigation, which reads fresh session data without combining App Router push and refresh. The browser regression holds the first response, presses again, and checks that Resume reopens the exact saved session and draft. The original QA run had no pause trace, so its trigger is unknown.
+
 ## 2026-12-02 - Pipeline analytics (Overview › Analytics)
 
 Designed first on a canvas ("JobSearch — Pipeline analytics view": desktop, phone, empty state), then built on branch `feat/pipeline-analytics`. New third Overview tab: totals, a Sankey of applied → shortlisted → interviewed → final round → offer with rejected / no reply / withdrawn / waiting branching off at each stage, clickable bands listing their applications, stage-by-stage rates with the biggest drop-off, weekly applications with median days to reply / interview / offer, and shortlist rate by referral / careers page / job board. Range and role-family filters.
