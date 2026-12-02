@@ -36,10 +36,23 @@ test("an older unscoped company session keeps its draft without resuming or retr
   await expect(answer).not.toBeVisible();
   await expect(page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
   await page.goto("/app/interview");
+  const orchard = page.getByRole("region", { name: "Your interviews" }).getByRole("article").filter({ hasText: "Orchard Commerce" });
+  const applicationIds = await orchard.getByRole("link", { name: /^Start / }).evaluateAll((links) => links.map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get("application")!));
   const role = page.getByRole("region", { name: "Your interviews" }).getByRole("article").filter({ hasText: "Orchard Commerce · Product Manager, Growth" });
   await role.getByRole("link", { name: /^Start / }).click();
   await expect(answer).toBeVisible();
   await expect(answer).toHaveValue("");
   expect(new URL(page.url()).searchParams.get("session")).not.toBe(session);
   expect(new URL(page.url()).searchParams.get("application")).toBeTruthy();
+  await page.getByRole("button", { name: "Pause & leave", exact: true }).click();
+  for (const application of applicationIds) {
+    await page.goto(`/app/applications/${application}`);
+    await page.getByText("Close application…", { exact: true }).click();
+    await page.getByRole("button", { name: /^(I withdrew|I’m not applying)$/ }).click();
+    await expect(page.getByText("Close application…", { exact: true })).toHaveCount(0);
+  }
+  await page.goto("/app/interview");
+  await page.getByText("Older company sessions (1)", { exact: true }).click();
+  await page.getByRole("button", { name: "View saved draft", exact: true }).click();
+  await expect(page.getByText("An older shared-company answer with no recorded role.", { exact: true })).toBeVisible();
 });

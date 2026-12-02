@@ -49,7 +49,13 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   // These sessions predate saved roles. Never rebuild their prompts from a current job.
   const unscoped = quickSessions.flatMap((s) => {
     const question = s.applicationId === null ? activeCompanyQuestions.find((q) => q.id === s.questionId) : null;
-    return question ? [{ id: s.id, company: question.company }] : [];
+    if (question) return [{ id: s.id, company: question.company }];
+    // Draft recovery must not depend on a company's jobs still being open.
+    if (s.applicationId === null && s.questionId.startsWith("company:")) {
+      const slug = s.questionId.split(":")[1];
+      return [{ id: s.id, company: apps.find((app) => companySlug(app.company) === slug)?.company ?? "Company practice" }];
+    }
+    return [];
   });
   const unscopedIds = new Set(unscoped.map((s) => s.id));
   const validApplication = (id: string | null) => id === null || liveApps.some((app) => app.id === id);
