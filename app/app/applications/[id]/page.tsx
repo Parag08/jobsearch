@@ -23,6 +23,8 @@ import { getSourcingKit } from "@/lib/services/sourcing-kits";
 import { getSafeEvidence, getSourcingCompany } from "@/lib/repos/sourcing";
 import { SafeKitView } from "./safe-kit-view";
 import { launchHref } from "@/lib/interview/launch";
+import { optionalFullInterviewSettings } from "@/lib/interview/full-plan";
+import { fullPlanFor } from "@/lib/services/full-interview";
 
 /**
  * One application (DESIGN.md section 5, Application): where it stands and what to do next,
@@ -88,6 +90,8 @@ export default async function ApplicationPage({
   ]);
   const today = new Date().toISOString().slice(0, 10);
   const followUpDays = applyFollowUpDaysFromEnv(env);
+  const fullSettings = app.closedReason === null ? optionalFullInterviewSettings(env) : null;
+  const interviewPlan = app.closedReason === null && fullSettings ? await fullPlanFor(db, userId, app.id, fullSettings) : null;
   const letterFrozen = app.appliedAt !== null;
   const bullets = projects.flatMap((p) => p.bullets);
   const bank: Record<string, Bullet> = Object.fromEntries(bullets.map((b) => [b.id, b]));
@@ -468,7 +472,7 @@ export default async function ApplicationPage({
       <section className={ui.panel} aria-labelledby="prep-h">
         <div className={s.prepHead}>
           <h2 id="prep-h">Interview prep for this job</h2>
-          {app.closedReason === null && <Link className={ui.btn} href={launchHref({ kind: "full", applicationId: app.id })}>Start interview</Link>}
+          {interviewPlan && <Link className={ui.btn} href={launchHref({ kind: "full", applicationId: app.id })}>Start interview</Link>}
           <Link href={questionHref(null)} className={ui.sumLink}>
             All interview questions
           </Link>

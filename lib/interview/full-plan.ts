@@ -162,3 +162,8 @@ export function fullInterviewSettingsFromEnv(env: Record<string, string | undefi
   }
   return out as FullInterviewSettings;
 }
+
+/** An optional launch control must not take an unrelated application page down. */
+export function optionalFullInterviewSettings(env: Record<string, string | undefined>): FullInterviewSettings | null {
+  try { return fullInterviewSettingsFromEnv(env); } catch { return null; }
+}

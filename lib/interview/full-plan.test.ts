@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fullInterviewSettingsFromEnv, planFromBank, planFromJob, planFromRoleQuestions, topicKindOf } from "./full-plan";
+import { fullInterviewSettingsFromEnv, optionalFullInterviewSettings, planFromBank, planFromJob, planFromRoleQuestions, topicKindOf } from "./full-plan";
 import type { RoleQuestion } from "./role-questions";
 import type { Question } from "./questions";
 
@@ -73,6 +73,12 @@ describe("fullInterviewSettingsFromEnv", () => {
   const env = { INTERVIEW_FULL_MAX_TOPICS: "8", INTERVIEW_FULL_TOPIC_FOLLOW_UPS: "3", INTERVIEW_FULL_TOTAL_FOLLOW_UPS: "12" };
   it("reads all three", () => {
     expect(fullInterviewSettingsFromEnv(env)).toEqual({ maxTopics: 8, topicFollowUps: 3, totalFollowUps: 12 });
+  });
+  it("keeps unrelated pages available when the optional interview launch is not configured correctly", () => {
+    expect(optionalFullInterviewSettings(env)).toEqual({ maxTopics: 8, topicFollowUps: 3, totalFollowUps: 12 });
+    expect(optionalFullInterviewSettings({})).toBeNull();
+    expect(optionalFullInterviewSettings({ ...env, INTERVIEW_FULL_TOPIC_FOLLOW_UPS: "two" })).toBeNull();
+    expect(optionalFullInterviewSettings({ ...env, INTERVIEW_FULL_MAX_TOPICS: "1" })).toBeNull();
   });
   it("is off (null) when any is unset - no made-up default", () => {
     expect(fullInterviewSettingsFromEnv({ ...env, INTERVIEW_FULL_MAX_TOPICS: undefined })).toBeNull();

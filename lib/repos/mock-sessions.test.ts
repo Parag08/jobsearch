@@ -41,6 +41,8 @@ describe("mock sessions", () => {
     const scoped = { ...session(), applicationId: "app-two" };
     const recent = await createMockSession(db, "u1", scoped, "2026-11-29T00:00:00.000Z");
     await createMockSession(db, "u2", session(), "2026-11-30T00:00:00.000Z");
+    // A page of newer finished mocks must not hide older paused interviews.
+    for (let i = 0; i < 101; i++) await createMockSession(db, "u1", closeMock(session(), "A short answer.", T0), "2026-12-01T00:00:00.000Z");
     expect(await listMockSessionSummaries(db, "u1")).toEqual([
       { id: recent, questionId: "q1", applicationId: "app-two", status: "running", updatedAt: "2026-11-29T00:00:00.000Z" },
       { id: old, questionId: "q1", applicationId: null, status: "running", updatedAt: T0 },

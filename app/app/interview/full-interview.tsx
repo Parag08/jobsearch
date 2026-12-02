@@ -92,7 +92,8 @@ export function FullInterview({
   const router = useRouter();
   const params = useSearchParams();
   const direct = Boolean(params.get("launch"));
-  const exit = () => { router.push(direct ? "/app/interview" : `/app/interview?${new URLSearchParams(questionBase)}`); router.refresh(); };
+  const directLanding = direct && params.get("view") !== "prepare";
+  const exit = () => { router.push(directLanding ? "/app/interview" : `/app/interview?${new URLSearchParams(questionBase)}`); router.refresh(); };
   const [preferencesReady, setPreferencesReady] = useState(false);
   const joined = useRef(false);
   const micAllowed = useRef(false);
@@ -132,8 +133,6 @@ export function FullInterview({
   const pendingLine = useRef<string | null>(null);
   /** Discard asks once, on the call bar itself, before throwing the interview away. */
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  /** A past report being opened from the list. */
-  const [viewing, setViewing] = useState<string | null>(null);
 
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const listeningRef = useRef(false);
@@ -184,6 +183,7 @@ export function FullInterview({
       );
     });
     return () => {
+      flushProgress();
       off();
       gen.current += 1;
       stopListening();
@@ -359,6 +359,7 @@ export function FullInterview({
   }
 
   function enter(id: string, s: FullSession, greet: boolean) {
+    joined.current = true;
     setSessionId(id);
     setSession(s);
     sessionRef.current = s;
@@ -373,11 +374,9 @@ export function FullInterview({
     setStartedAt(Date.now() - elapsed * 1000);
     clockRef.current = elapsed; setClock(elapsed);
     pausedRef.current = false; setPaused(false); setShowTranscript(false); reportOpened.current = null;
-    if (direct) {
-      const query = new URLSearchParams(window.location.search);
-      query.set("launch", "resume"); query.set("session", id); query.delete("report");
-      window.history.replaceState(null, "", `/app/interview?${query}`);
-    }
+    const query = new URLSearchParams(window.location.search);
+    query.set("launch", "resume"); query.set("session", id); query.delete("report");
+    window.history.replaceState(null, "", `/app/interview?${query}`);
     setDebrief(null);
     const last = [...s.turns].reverse().find((t) => t.role === "interviewer");
     if (s.status === "running" && last) void interviewerSays(greet && voice ? `${GREETING} ${last.text}` : last.text);
@@ -410,7 +409,6 @@ export function FullInterview({
 
   async function showLast(id: string) {
     setError(null);
-    setViewing(id);
     setBusy("feedback");
     const r = await interviewRequest(fullDebriefAction(id, card.applicationId));
     setBusy(null);
@@ -481,8 +479,16 @@ export function FullInterview({
   }
 
   /** Hold everything still: no voice, no mic, no auto-send, no clock. What you had said is kept. */
+  function syncClock() {
+    if (startedAt !== null && !pausedRef.current) {
+      clockRef.current = Math.max(clockRef.current, (Date.now() - startedAt) / 1000);
+      setClock(clockRef.current);
+    }
+  }
+
   function pause() {
     if (pausedRef.current || sessionRef.current?.status !== "running") return;
+    syncClock();
     pausedRef.current = true;
     setPaused(true);
     pausedAt.current = Date.now();
@@ -543,6 +549,7 @@ export function FullInterview({
     const id = idRef.current;
     const s = sessionRef.current;
     if (!id || !s || busyRef.current) return;
+    syncClock();
     gen.current += 1;
     pausedRef.current = false;
     setPaused(false);
@@ -604,12 +611,29 @@ export function FullInterview({
     return () => clearTimeout(timer);
   }, [sessionId, session?.status, draft, interim]);
 
+  function flushProgress() {
+    const id = idRef.current;
+    if (!id || sessionRef.current?.status !== "running") return;
+    try {
+      sessionStorage.setItem(`interview:full:${id}`, `${draftRef.current} ${interimRef.current}`.trim());
+      sessionStorage.setItem(`interview:full-clock:${id}`, String(clockRef.current));
+    } catch { /* The explicit leave control reports unavailable storage. */ }
+  }
+
+  useEffect(() => {
+    window.addEventListener("pagehide", flushProgress);
+    // The main cleanup flushes before stopping speech clears the interim words.
+    return () => window.removeEventListener("pagehide", flushProgress);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (!sessionId || session?.status !== "running") return;
     try { sessionStorage.setItem(`interview:full-clock:${sessionId}`, String(clock)); } catch { /* Save & leave reports storage failures. */ }
   }, [sessionId, session?.status, clock]);
 
   function saveAndLeave() {
+    syncClock();
     try { if (sessionId) { sessionStorage.setItem(`interview:full:${sessionId}`, `${draftRef.current} ${interimRef.current}`.trim()); sessionStorage.setItem(`interview:full-clock:${sessionId}`, String(clockRef.current)); } }
     catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
     stopListening(); stopSpeaking(); exit();
@@ -640,7 +664,7 @@ export function FullInterview({
 
   return (
     <div className={styles.room} data-interview-room="">
-      <div className={styles.roomHead}><div><b>{session.plan.company || "General practice"}</b><p>Full mock interview{card.role ? ` · ${card.role}` : ""}</p></div><button className={ui.textBtn} type="button" disabled={busy !== null} onClick={() => { if (done) exit(); else if (direct) saveAndLeave(); else { pause(); setLeaveOpen(true); } }}>{done ? "Back to Interview" : direct ? "Pause & leave" : "Leave"}</button></div>
+      <div className={styles.roomHead}><div><b>{session.plan.company || "General practice"}</b><p>Full mock interview{card.role ? ` · ${card.role}` : ""}</p></div><button className={ui.textBtn} type="button" disabled={busy !== null} onClick={() => { if (done) exit(); else if (directLanding) saveAndLeave(); else { pause(); setLeaveOpen(true); } }}>{done ? directLanding ? "Back to Interview" : "Back to prepare" : directLanding ? "Pause & leave" : "Leave"}</button></div>
       <div className={styles.roomHead}><span className={ui.sub}>{asked} of {Math.min(session.settings.maxTopics, session.plan.topics.length)} topics · {fmt(clock)}</span><span role="status" className={ui.sub}>{busy === "turn" ? "Saving answer…" : error ? (done ? "Feedback unavailable" : sendFailed ? "Not synced · retry below" : "Needs attention") : hasAnswer ? "Answer not sent" : busy === "feedback" ? "Preparing feedback…" : "Sent answers saved"}</span></div>
       <div className={styles.roomStage} data-state={live}>
         <InterviewAvatar getState={getAgentState} getLevel={getLevel} label={`AI interviewer, ${STATE_LABEL[live].toLowerCase()}`} />
@@ -674,7 +698,7 @@ export function FullInterview({
           </button>
         )}
         {done && (
-          <button className={ui.textBtn} type="button" onClick={() => { setViewing(null); void start(); }} disabled={busy !== null}>
+          <button className={ui.textBtn} type="button" onClick={() => void start()} disabled={busy !== null}>
             Start a new interview
           </button>
         )}

@@ -12,7 +12,7 @@ test("first visit starts general practice in one click and refresh resumes the s
   const session = new URL(page.url()).searchParams.get("session");
   expect(session).toBeTruthy();
   await answer.fill("My unfinished introduction, kept for later.");
-  await expect.poll(() => page.evaluate((id) => sessionStorage.getItem(`interview:full:${id}`), session)).toBe("My unfinished introduction, kept for later.");
+  // Reload immediately: do not give a delayed storage timer time to run.
   await page.reload();
   await expect(answer).toHaveValue("My unfinished introduction, kept for later.");
   expect(new URL(page.url()).searchParams.get("session")).toBe(session);
@@ -41,6 +41,29 @@ test("each listed role starts directly with the exact application context", asyn
   await expect(page.locator("[data-interview-room]")).toContainText("Kestrel AI");
 });
 
+test("shared company questions launch and resume for an explicit role when two jobs share a company", async ({ demo: page }) => {
+  await page.goto("/app/watchlist");
+  await page.getByRole("button", { name: "Pick role Product Manager, Growth", exact: true }).click();
+  await page.getByRole("button", { name: "Prepare 1 kit", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/applications\//);
+  await page.goto("/app/interview?view=prepare&prep=orchard-commerce");
+  const application = await page.getByRole("combobox", { name: "Role", exact: true }).getByRole("option", { name: "Strategy and Growth Manager", exact: true }).getAttribute("value");
+  expect(application).toBeTruthy();
+  const question = "company:orchard-commerce:role";
+  await page.goto(`/app/interview?${new URLSearchParams({ application: application!, q: question, mock: "1", launch: "start" })}`);
+  const answer = page.getByRole("textbox", { name: "Your answer", exact: true });
+  await expect(answer).toBeVisible();
+  await answer.fill("The exact role and its shared question stay together.");
+  const session = new URL(page.url()).searchParams.get("session");
+  await page.getByRole("button", { name: "Pause & leave", exact: true }).click();
+  await page.getByRole("region", { name: "Start practice" }).getByRole("link", { name: "Resume interview", exact: true }).click();
+  await expect(answer).toHaveValue("The exact role and its shared question stay together.");
+  const resumed = new URL(page.url());
+  expect(resumed.searchParams.get("application")).toBe(application);
+  expect(resumed.searchParams.get("q")).toBe(question);
+  expect(resumed.searchParams.get("session")).toBe(session);
+});
+
 test("question title and Practise launch directly; Resume keeps question type and unsent draft", async ({ demo: page }) => {
   await appLink(page, "Interview").click();
   const questions = page.getByRole("complementary", { name: "Questions" });
@@ -52,6 +75,8 @@ test("question title and Practise launch directly; Resume keeps question type an
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const session = new URL(page.url()).searchParams.get("session");
   await answer.fill("An unfinished single-question answer.");
+  await page.reload();
+  await expect(answer).toHaveValue("An unfinished single-question answer.");
   await page.getByRole("button", { name: "Pause & leave", exact: true }).click();
   await page.getByRole("region", { name: "Start practice" }).getByRole("link", { name: "Resume interview", exact: true }).click();
   await expect(answer).toHaveValue("An unfinished single-question answer.");
@@ -60,6 +85,41 @@ test("question title and Practise launch directly; Resume keeps question type an
   expect(resumed.searchParams.get("mock")).toBe("1");
   expect(resumed.searchParams.get("full")).toBeNull();
   expect(resumed.searchParams.get("q")).toBe(questionId);
+});
+
+test("ending a short mock does not replace an older paused interview", async ({ demo: page }) => {
+  await page.goto("/app/interview");
+  await page.getByRole("link", { name: "Start interview", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
+  const pausedId = new URL(page.url()).searchParams.get("session");
+  await page.getByRole("button", { name: "Pause & leave", exact: true }).click();
+  await page.getByRole("complementary", { name: "Questions" }).getByRole("link", { name: /^Practise / }).first().click();
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("Just a start.");
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  await expect(page.getByText(/There wasn't enough said to give feedback/)).toBeVisible();
+  await page.getByRole("button", { name: "Back to Interview", exact: true }).click();
+  const resume = page.getByRole("region", { name: "Start practice" }).getByRole("link", { name: "Resume interview", exact: true });
+  await expect(resume).toHaveAttribute("href", new RegExp(`session=${pausedId}`));
+});
+
+test("starting from an old report replaces its URL with the new resumable interview", async ({ demo: page }) => {
+  await page.goto("/app/interview");
+  await page.getByRole("link", { name: "Start interview", exact: true }).click();
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("I led an onboarding pilot after interviewing customers about the hand-offs. I chose a shared queue with support and tracked how quickly customers received help through the new process.");
+  await page.getByRole("button", { name: "End & review", exact: true }).click();
+  await page.getByRole("dialog", { name: "End & review?" }).getByRole("button", { name: "End & review", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Retry focus question" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Interview", exact: true }).click();
+  await page.getByRole("link", { name: "Past sessions", exact: true }).click();
+  await page.getByRole("link", { name: "Review session", exact: true }).click();
+  await page.getByRole("button", { name: "Start a new interview", exact: true }).click();
+  const answer = page.getByRole("textbox", { name: "Your answer", exact: true });
+  await expect(answer).toBeVisible();
+  await answer.fill("A fresh interview, not the old report.");
+  expect(new URL(page.url()).searchParams.get("report")).toBeNull();
+  await page.reload();
+  await expect(answer).toHaveValue("A fresh interview, not the old report.");
 });
 
 test("optional Notes keep independent drafts and save before one-click practice", async ({ demo: page }) => {
@@ -94,7 +154,7 @@ test("Options are inline, quiet by default, and never request microphone permiss
     const win = window as unknown as { __micCalls: number };
     if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { win.__micCalls++; throw new Error("Microphone must be explicit"); };
   });
-  await appLink(page, "Interview").click();
+  await page.goto("/app/interview");
   await page.getByRole("button", { name: "Options", exact: true }).click();
   const options = page.getByRole("region", { name: "Interview options" });
   await expect(options.getByRole("combobox", { name: "Your answers" })).toHaveValue("type");
@@ -109,7 +169,8 @@ test("Options are inline, quiet by default, and never request microphone permiss
 
 for (const width of [320, 390, 768]) test(`direct practice and Notes fit a ${width}px viewport`, async ({ demo: page }) => {
   await page.setViewportSize({ width, height: 844 });
-  await appLink(page, "Interview").click();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Interview", exact: true }).click();
   const start = page.getByRole("link", { name: "Start interview", exact: true });
   await expect(start).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
