@@ -270,6 +270,19 @@ test("CV & evidence persists export preferences and jumps to CV layout tuning", 
   await expect(page.getByRole("spinbutton", { name: "Maximum share for one employer", exact: true })).toBeVisible();
 });
 
+test("CV & evidence fragment deep links open the disclosure without console errors", async ({ demo: page }) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => { if (msg.type() === "error") errors.push(msg.text()); });
+  page.on("pageerror", (err) => errors.push(String(err)));
+
+  for (const hash of ["#evidence", "#attested"]) {
+    await page.goto(`/app/settings?section=cv${hash}`);
+    await expect(page.locator("details[open] #evidence")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /Each selected claim/ })).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
 test("Assistant demo shows setup instructions and unknown sections fall back to Job search", async ({ demo: page }) => {
   await appLink(page, "Settings").click();
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Assistant", exact: true }).click();

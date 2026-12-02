@@ -3,6 +3,7 @@ import type { Application } from "@/lib/types";
 import type { StageEvent } from "@/lib/repos/stage-events";
 import { pipelineFlow, weeklyApplied, type Band, type Channel, type Level } from "@/lib/analytics/flow";
 import { sankeyLayout } from "@/lib/analytics/sankey";
+import { niceTicks } from "@/lib/analytics/ticks";
 import { familyKey, roleFamilies } from "@/lib/insights/role-insights";
 import { familyLabel } from "@/lib/pipeline-display";
 import jobBoards from "@/data/analytics/job-boards.json";
@@ -191,7 +192,8 @@ export function AnalyticsTab({
 
   // ---- weeks
   const weeks = weeklyApplied(flow.entries.map((e) => e.start), today, { since, maxWeeks: MAX_WEEKS });
-  const peak = Math.max(1, ...weeks.map((w) => w.count));
+  const ticks = niceTicks(Math.max(0, ...weeks.map((w) => w.count)));
+  const ceiling = ticks[ticks.length - 1]!;
   const perWeek = weeks.length ? (t.applied / weeks.length).toFixed(1).replace(/\.0$/, "") : "0";
   const days = (n: number | null) => (n === null ? "Not yet" : plural(n, "day"));
 
@@ -290,11 +292,21 @@ export function AnalyticsTab({
             <h2 id="weeks-title">Applications sent, by week</h2>
             <p className={ui.sub}>{perWeek} a week on average.</p>
           </div>
-          <div>
+          <div className={styles.weekChart}>
+            <div className={styles.yAxis} aria-hidden="true">
+              {ticks.map((v) => (
+                <span key={v} style={{ bottom: `${(v / ceiling) * 100}%` }}>
+                  {v}
+                </span>
+              ))}
+            </div>
             <div className={styles.weeks} role="img" aria-label={weeks.map((w) => `Week of ${shortDate(w.week)}: ${w.count}`).join("; ")}>
+              {ticks.slice(1).map((v) => (
+                <i key={v} className={styles.gridline} style={{ bottom: `${(v / ceiling) * 100}%` }} aria-hidden="true" />
+              ))}
               {weeks.map((w, i) => (
                 <div key={w.week} className={styles.week} data-now={i === weeks.length - 1 ? "" : undefined} title={`Week of ${shortDate(w.week)}: ${plural(w.count, "application")}`}>
-                  <span style={{ height: `${(w.count / peak) * 100}%` }} />
+                  <span style={{ height: `${(w.count / ceiling) * 100}%` }} />
                 </div>
               ))}
             </div>

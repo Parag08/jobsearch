@@ -205,7 +205,8 @@ export function SettingsForm({ section, sourcing, fields, evidence = [], catalog
             <section className={styles.panel} key={group} aria-label={group}><h2>{group}</h2>{rows}</section>;
         })}
         {section === "cv" && <>
-          <details className={styles.panel}>
+          {/* The browser can open this disclosure for a URL fragment before React hydrates. */}
+          <details className={styles.panel} suppressHydrationWarning>
             <summary id="evidence">Verified experience and matching evidence</summary>
             <div className={styles.groupNote}>
               <p>Select only claims you can verify. They can help match roles without sharing a private CV.</p>

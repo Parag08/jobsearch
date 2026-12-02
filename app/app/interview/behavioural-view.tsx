@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import dynamic from "next/dynamic";
 import type { TurnSettings } from "@/lib/interview/turn-taking";
 import { ScoreCard } from "./score-card";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import type { Answer, Attempt } from "@/lib/repos/answers";
 import type { Question, QuestionGroup } from "@/lib/interview/questions";
 import { behaviouralView } from "@/lib/interview/scope";
@@ -91,7 +91,6 @@ export function BehaviouralView({
   lockedCompany?: string;
 }) {
   const params = useSearchParams();
-  const router = useRouter();
   const detailRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -172,7 +171,7 @@ export function BehaviouralView({
   const visible = questions.filter((q) => (!search.trim() || `${q.text} ${q.competency} ${q.company ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())) && (!competency || competencyKey(q.competency) === competency) && (filter !== "notes" || hasText(byQuestion.get(q.id))) && (filter !== "new" || !bestScore.has(q.id)));
   const practiceHref = (q: ViewQuestion) => `${launchHref({ kind: "question", questionId: q.id, applicationId: questionApplications[q.id] || base.application || params.get("application") || null })}${base.view === "prepare" ? "&view=prepare" : ""}`;
   const closeNotes = () => { const target = href({ mine: scope.kind === "mine" }); if (window.dispatchEvent(new CustomEvent("interview:navigate", { detail: target, cancelable: true }))) show(target); };
-  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview key={`${selected.id}:${params.get("application") ?? "general"}`} userId={userId} autoStart={Boolean(params.get("launch"))} resumeId={params.get("launch") === "resume" ? params.get("session") : null} applicationId={questionApplications[selected.id] || base.application || params.get("application") || undefined} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => { if (direct) { router.push("/app/interview"); router.refresh(); } else show(questionHref(selected.id)); }} context={selected.company ?? (lockedCompany ? company[0]?.company ?? "" : "General practice")} /></div>;
+  if (params.get("mock") === "1" && selected) return <div data-interview-room=""><MockInterview key={`${selected.id}:${params.get("application") ?? "general"}`} userId={userId} autoStart={Boolean(params.get("launch"))} resumeId={params.get("launch") === "resume" ? params.get("session") : null} applicationId={questionApplications[selected.id] || base.application || params.get("application") || undefined} questionId={selected.id} questionText={selected.text} turn={turn} onClose={() => { if (direct) window.location.assign("/app/interview"); else show(questionHref(selected.id)); }} context={selected.company ?? (lockedCompany ? company[0]?.company ?? "" : "General practice")} /></div>;
 
   return (
     <div className={direct ? styles.directQuestions : styles.questions} data-detail={Boolean(selectedParam && selected)}>
