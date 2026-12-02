@@ -2,7 +2,7 @@ import { applyDiff, buildDiff, type CvDiff } from "../cv-diff";
 import { charsPerLine, composeSelection, estimateLines, fitToPage, type EditorialBullet, type FitAction, type PageFit, type PageSize } from "../editorial";
 import { autoSelect, type AutoSelectLimits } from "../editorial/auto-select";
 import { resolveText } from "../editorial/fit";
-import type { Application, JdExtract, MasterCv } from "../types";
+import type { Application, MasterCv } from "../types";
 import type { DbClient } from "../repos/db";
 import { getApplication, getJdRaw, updateApplication } from "../repos/applications";
 import { jdSignals, scoreBullets, withExtractDemand, type JdSignals, type ScoredBullet } from "../editorial/score";
