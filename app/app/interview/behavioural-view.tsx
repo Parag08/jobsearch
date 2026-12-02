@@ -109,7 +109,7 @@ export function BehaviouralView({
     { q: params.get("q"), company: lockedCompany ?? params.get("company"), scope: lockedCompany ? null : params.get("scope") },
     new Set(bestScore.keys()),
   );
-  const { scope, companies, questions } = view;
+  const { scope, questions } = view;
   const missingQuestion = Boolean(selectedParam && !questions.some((q) => q.id === selectedParam));
   const selected = missingQuestion ? undefined : questions.find((q) => q.id === view.selectedId);
 
