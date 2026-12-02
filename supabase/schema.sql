@@ -17,6 +17,7 @@
 -- ============================================================================
 
 -- ---- teardown (full replace, no live data yet) -----------------------------
+drop table if exists application_stage_events cascade;
 drop table if exists interview_mock_sessions cascade;
 drop table if exists ai_calls cascade;
 drop table if exists company_imports cascade;
@@ -993,3 +994,51 @@ $$;
 
 revoke all on function public.apply_sourced_job_retirement(uuid, jsonb) from public, anon;
 grant execute on function public.apply_sourced_job_retirement(uuid, jsonb) to authenticated, service_role;
+
+-- ---- stage history for pipeline analytics (0027) -----------------------------------------
+-- One row per stage change, written only by the trigger (any path: app, markApplied, MCP).
+-- The owner reads; nobody writes directly. A fresh project has nothing to backfill.
+create table application_stage_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles (user_id) on delete cascade,
+  application_id uuid not null references applications (id) on delete cascade,
+  from_stage app_stage,
+  to_stage app_stage not null,
+  closed_reason closed_reason,
+  at timestamptz not null default now(),
+  backfilled boolean not null default false
+);
+create index application_stage_events_user on application_stage_events (user_id, at);
+create index application_stage_events_app on application_stage_events (application_id, at);
+
+alter table application_stage_events enable row level security;
+create policy "read own events" on application_stage_events for select using (user_id = auth.uid());
+revoke all on public.application_stage_events from anon, authenticated;
+grant select on public.application_stage_events to authenticated;
+
+create or replace function public.record_stage_event() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' or new.stage is distinct from old.stage then
+    insert into public.application_stage_events (user_id, application_id, from_stage, to_stage, closed_reason, at)
+    values (
+      new.user_id,
+      new.id,
+      case when tg_op = 'UPDATE' then old.stage end,
+      new.stage,
+      new.closed_reason,
+      case
+        when tg_op = 'UPDATE' and new.updated_at is not distinct from old.updated_at then now()
+        else coalesce(new.updated_at, now())
+      end
+    );
+  end if;
+  return new;
+end
+$$;
+
+revoke all on function public.record_stage_event() from public, anon, authenticated;
+
+create trigger applications_stage_event
+  after insert or update of stage on applications
+  for each row execute function public.record_stage_event();

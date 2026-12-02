@@ -2,6 +2,14 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Pipeline analytics (Overview › Analytics)
+
+Designed first on a canvas ("JobSearch — Pipeline analytics view": desktop, phone, empty state), then built on branch `feat/pipeline-analytics`. New third Overview tab: totals, a Sankey of applied → shortlisted → interviewed → final round → offer with rejected / no reply / withdrawn / waiting branching off at each stage, clickable bands listing their applications, stage-by-stage rates with the biggest drop-off, weekly applications with median days to reply / interview / offer, and shortlist rate by referral / careers page / job board. Range and role-family filters.
+
+Data: migration 0027 `application_stage_events` + trigger (records every stage change from every path) with a backfill for existing rows; schema.sql mirrored; FakeDb emulates the trigger and seeded FakeDbs get the same backfill. Setting `ANALYTICS_NO_REPLY_DAYS` (registry + .env.example). Job board hosts are data (`data/analytics/job-boards.json`). Tests: flow, sankey, settings, stage-events repo, seed backfill; full suite green; checked in the local demo at desktop and phone width.
+
+Next: run `npm run db:migrate` (or let db.yml apply 0027 on merge) before the tab shows real history; applications closed before 0027 show as "stop not recorded". Not built from the design: the phone-specific vertical funnel (the phone gets the same chart in a sideways scroll box) and the empty-state ghost chart. Not committed yet.
+
 ## 2026-12-02 - Interview direct start
 
 The Interview landing now starts General practice directly, remembers a valid per-user last context, resumes owned full/question sessions by exact ID, and lists one Start/Resume per application. Questions have direct Practise/title actions and optional modal Notes; edits save before practice and still guard closing. Options are inline, default to Type/Neutral/spoken questions off, and never request the mic on entry. Existing preparation/history/technical/case URLs stay available. The AgentAvatar renderer, scoring and per-turn server actions are reused, not replaced.

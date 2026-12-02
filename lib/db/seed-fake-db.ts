@@ -10,6 +10,7 @@ import {
   projectRow,
   sectorRow,
 } from "../repos/rows";
+import { backfillStageEvents } from "../repos/stage-events";
 
 /**
  * Load an imported workspace into a FakeDb, preserving the import's ids so
@@ -34,5 +35,12 @@ export function seedFakeDb(db: FakeDb, ws: ImportedWorkspace, profileExtras?: Pi
   db.seed(
     "applications",
     ws.applications.map((a) => ({ id: a.application.id, ...applicationRow(userId, a.application, a.jdRaw) })),
+  );
+  // What migration 0027's backfill writes on a live database, so the Analytics tab reads the same here.
+  db.seed(
+    "application_stage_events",
+    backfillStageEvents(ws.applications.map((a) => a.application)).map((e) => ({
+      user_id: userId, application_id: e.applicationId, from_stage: e.from, to_stage: e.to, closed_reason: e.closedReason, at: e.at, backfilled: true,
+    })),
   );
 }
