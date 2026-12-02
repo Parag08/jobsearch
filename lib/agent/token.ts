@@ -19,5 +19,5 @@ export function bearerToken(header: string | null | undefined): string | null {
   return m && m[1].startsWith(TOKEN_PREFIX) ? m[1] : null;
 }
 
-export { TOKEN_SCOPES, TOKEN_LIFETIME_DAYS, DEFAULT_TOKEN_DAYS, tokenOptions, tokenExpiry, isExpired } from "./token-options";
+export { tokenOptions, tokenExpiry, isExpired } from "./token-options";
 export type { TokenScope } from "./token-options";
