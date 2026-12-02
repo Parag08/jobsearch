@@ -12,6 +12,9 @@ function questionLinks(page: Page) {
 
 async function fullRoom(page: Page) {
   await page.getByRole("link", { name: /^(Start mock interview|Resume interview)$/ }).click();
+  // The preparation editor also has a Your answer field. Wait for the server join,
+  // not that stale field, before advancing the clock or sending an interview answer.
+  await expect(page).toHaveURL(/[?&]session=[^&]+/);
   await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Question material" })).toBeHidden();
 }
