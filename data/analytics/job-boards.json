@@ -1,0 +1,23 @@
+{
+  "_comment": "Hosts that are job boards or aggregators, not a company's own careers page (lib/analytics/flow.ts channelOf). Subdomains match too. A company's ATS page (Greenhouse, Lever, Workday, Ashby) counts as its own careers page, so it is not listed.",
+  "hosts": [
+    "linkedin.com",
+    "indeed.com",
+    "jobstreet.com",
+    "mycareersfuture.gov.sg",
+    "glassdoor.com",
+    "glassdoor.sg",
+    "adzuna.com",
+    "adzuna.sg",
+    "jooble.org",
+    "efinancialcareers.com",
+    "wellfound.com",
+    "naukri.com",
+    "seek.com.au",
+    "monster.com",
+    "jobsdb.com",
+    "foundit.sg",
+    "nodeflair.com",
+    "techinasia.com"
+  ]
+}

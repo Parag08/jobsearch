@@ -330,6 +330,7 @@ export interface RowMap {
   interview_role_plays: InterviewRolePlayRow;
   user_settings: UserSettingsRow;
   interviewer_ratings: InterviewerRatingRow;
+  application_stage_events: ApplicationStageEventRow;
   ai_calls: AiCallRow;
   interview_mock_sessions: InterviewMockSessionRow;
 }
@@ -891,6 +892,18 @@ export interface UserSettingsRow {
   user_id: string;
   values: Record<string, string>;
   updated_at?: string;
+}
+
+/** One stage change of an application (migration 0027); written only by the DB trigger. */
+export interface ApplicationStageEventRow {
+  id: string;
+  user_id: string;
+  application_id: string;
+  from_stage: Stage | null;
+  to_stage: Stage;
+  closed_reason: ClosedReason | null;
+  at: string;
+  backfilled: boolean;
 }
 
 /** Your verdict on one interviewer line of a full interview (migration 0019). */

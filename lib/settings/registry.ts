@@ -6,6 +6,7 @@ import { cvPageSettingsFromEnv, cvSelectionSettingsFromEnv } from "../cv-page-se
 import { homeGoalsFromEnv } from "../home/settings";
 import { applyFollowUpDaysFromEnv } from "../apply/follow-up";
 import { pipelineColumnMaxFromEnv, pipelineRecentDaysFromEnv } from "../pipeline-settings";
+import { noReplyDaysFromEnv } from "../analytics/settings";
 import { rolePlanMaxGapsFromEnv, roleReadBatchFromEnv } from "../insights/settings";
 import { GATEWAY_PREMIUM_MODEL, GATEWAY_SMALL_MODEL } from "../adapters/vercel-gateway";
 import modelPreferences from "../../data/settings/model-preferences.json";
@@ -64,6 +65,7 @@ export const SETTINGS: readonly Setting[] = [
   { key: "APPLY_FOLLOW_UP_DAYS", group: "Pipeline and follow-ups", kind: { type: "int", min: 1, max: 90 }, unit: "days", label: "Application follow-up", help: "Marking an application applied sets \"follow up if no reply by\" this many days later." },
   { key: "PIPELINE_RECENT_DAYS", group: "Pipeline and follow-ups", kind: { type: "int", min: 1, max: 365 }, unit: "days", label: "Recent applications", help: "The window behind the board's \"Only the last N days\" link." },
   { key: "PIPELINE_COLUMN_MAX", group: "Pipeline and follow-ups", kind: { type: "int", min: 1, max: 100 }, unit: "cards", label: "Visible cards per stage", help: "Cards a board column shows before the rest fold under \"Show more\"." },
+  { key: "ANALYTICS_NO_REPLY_DAYS", group: "Pipeline and follow-ups", kind: { type: "int", min: 1, max: 365 }, unit: "days", label: "No reply after", blank: "never: open applications count as waiting", help: "On Overview › Analytics, an open application that has not moved for this many days counts as \"No reply\"." },
 
   // ---- Weekly goals
   { key: "HOME_GOAL_APPLY", group: "Weekly goals", kind: { type: "int", min: 1, max: 100 }, unit: "a week", label: "Applications", help: "Your weekly target, shown under “This week” on the Overview streak card." },
@@ -168,6 +170,7 @@ const READERS: { keys: string[]; read: (env: Env) => unknown }[] = [
   { keys: ["APPLY_FOLLOW_UP_DAYS"], read: applyFollowUpDaysFromEnv },
   { keys: ["PIPELINE_RECENT_DAYS"], read: pipelineRecentDaysFromEnv },
   { keys: ["PIPELINE_COLUMN_MAX"], read: pipelineColumnMaxFromEnv },
+  { keys: ["ANALYTICS_NO_REPLY_DAYS"], read: noReplyDaysFromEnv },
   { keys: ["HOME_GOAL_APPLY", "HOME_GOAL_REACH_OUT", "HOME_GOAL_PRACTISE"], read: homeGoalsFromEnv },
   { keys: ["ROLE_READ_BATCH"], read: roleReadBatchFromEnv },
   { keys: ["ROLE_PLAN_MAX_GAPS"], read: rolePlanMaxGapsFromEnv },

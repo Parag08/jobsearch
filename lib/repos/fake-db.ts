@@ -134,7 +134,18 @@ export class FakeDb implements DbClient {
   }
 
   from<T extends TableName>(table: T): DbTable<RowOf<T>> {
-    return new FakeTable(this.tableRows(table), this.newRowId ?? (() => this.nextId()), this.budget) as unknown as DbTable<RowOf<T>>;
+    const onWrite = table === "applications" ? (before: Row | undefined, after: Row) => this.recordStageEvent(before, after) : undefined;
+    return new FakeTable(this.tableRows(table), this.newRowId ?? (() => this.nextId()), this.budget, onWrite) as unknown as DbTable<RowOf<T>>;
+  }
+
+  /** The applications_stage_event trigger (migration 0027): one event per insert and per stage change. */
+  private recordStageEvent(before: Row | undefined, after: Row): void {
+    if (before && before.stage === after.stage) return;
+    const at = before && before.updated_at === after.updated_at ? new Date().toISOString() : (after.updated_at as string | undefined) ?? new Date().toISOString();
+    this.tableRows("application_stage_events").push({
+      id: this.nextId(), user_id: after.user_id, application_id: after.id, from_stage: before ? before.stage : null,
+      to_stage: after.stage, closed_reason: after.closed_reason ?? null, at, backfilled: false,
+    });
   }
 
   rpc(name: "apply_company_import", args: CompanyImportRpc): Promise<DbResult<CompanyImportRow>>;
@@ -287,6 +298,7 @@ class FakeTable {
     private readonly rows: Row[],
     private readonly nextId: () => string,
     private readonly budget: WriteBudget | null,
+    private readonly onWrite?: (before: Row | undefined, after: Row) => void,
   ) {}
 
   select(columns?: string): FakeQuery {
@@ -307,7 +319,7 @@ class FakeTable {
   }
 
   private query(op: FakeQuery["op"], payload: Row[], conflict: string[] = [], ignoreDuplicates = false): FakeQuery {
-    return new FakeQuery(this.rows, op, payload, conflict, this.nextId, this.budget, ignoreDuplicates);
+    return new FakeQuery(this.rows, op, payload, conflict, this.nextId, this.budget, ignoreDuplicates, this.onWrite);
   }
 }
 
@@ -329,6 +341,7 @@ class FakeQuery {
     private readonly nextId: () => string,
     private readonly budget: WriteBudget | null = null,
     private readonly ignoreDuplicates = false,
+    private readonly onWrite?: (before: Row | undefined, after: Row) => void,
   ) {
     this.returning = op === "select";
   }
@@ -402,7 +415,11 @@ class FakeQuery {
         break;
       case "update": {
         affected = this.rows.filter((r) => this.matches(r));
-        for (const r of affected) Object.assign(r, structuredClone(this.payload[0]));
+        for (const r of affected) {
+          const before = this.onWrite ? { ...r } : undefined;
+          Object.assign(r, structuredClone(this.payload[0]));
+          this.onWrite?.(before, r);
+        }
         break;
       }
       case "delete": {
@@ -476,13 +493,16 @@ class FakeQuery {
   private insertRow(values: Row): Row {
     const row: Row = { id: this.nextId(), ...structuredClone(values) };
     this.rows.push(row);
+    this.onWrite?.(undefined, row);
     return row;
   }
 
   private upsertRow(values: Row): Row {
     const existing = this.conflictRow(values);
     if (existing) {
+      const before = this.onWrite ? { ...existing } : undefined;
       Object.assign(existing, structuredClone(values));
+      this.onWrite?.(before, existing);
       return existing;
     }
     return this.insertRow(values);

@@ -16,13 +16,17 @@ import { roleFamilies, roleInsights } from "@/lib/insights/role-insights";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/insights/display";
 import { attemptSeconds, caseSeconds } from "@/lib/home/practice-time";
 import { familyLabel, toneFor } from "@/lib/pipeline-display";
+import { listStageEvents } from "@/lib/repos/stage-events";
+import { noReplyDaysFromEnv } from "@/lib/analytics/settings";
 import ui from "../ui.module.css";
+import { AnalyticsTab, RANGES, type Range } from "./analytics";
 
 /**
  * The overview, opened from the JobSearch name in the menu bar (DESIGN.md section 5,
- * Overview). Two tabs: Progress (what you did - a streak, a total and a fortnight for each
- * of applying, reaching out and practising - plus the next step) and Insights (what the
- * roles you collected ask for, and how well your experience covers it). It counts what you
+ * Overview). Three tabs: Progress (what you did - a streak, a total and a fortnight for each
+ * of applying, reaching out and practising - plus the next step), Insights (what the
+ * roles you collected ask for, and how well your experience covers it) and Analytics (where
+ * your applications went: shortlisted, interviewed, rejected or still waiting, ./analytics.tsx). It counts what you
  * did, never what the market did to you; the button under the headline is the one action.
  */
 export const dynamic = "force-dynamic";
@@ -100,14 +104,18 @@ function ActivityCard({ a, practiceSeconds }: { a: Activity; practiceSeconds: nu
 }
 
 
-export default async function Overview({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const tab = (await searchParams).tab === "insights" ? "insights" : "progress";
+type Tab = "progress" | "insights" | "analytics";
+
+export default async function Overview({ searchParams }: { searchParams: Promise<{ tab?: string; range?: string; family?: string }> }) {
+  const params = await searchParams;
+  const tab: Tab = params.tab === "insights" || params.tab === "analytics" ? params.tab : "progress";
+  const range: Range = RANGES.some((r) => r.id === params.range) ? (params.range as Range) : "all";
   const w = await getWorkspace();
   if (!w) redirect("/signin");
   const { db, userId } = w;
   const today = new Date().toISOString().slice(0, 10);
 
-  const [{ apps, rankedRoles }, contacts, outreachDates, attempts, cases, projects, profile, env] = await Promise.all([
+  const [{ apps, rankedRoles }, contacts, outreachDates, attempts, cases, projects, profile, env, stageEvents] = await Promise.all([
     loadDailySourcing(db, userId),
     listContacts(db, userId),
     listInteractionDates(db, userId),
@@ -116,6 +124,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     listProjects(db, userId),
     getProfile(db, userId),
     envFor(db, userId),
+    tab === "analytics" ? listStageEvents(db, userId) : Promise.resolve([]),
   ]);
 
   const m = momentum({
@@ -138,7 +147,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
 
   const insights = tab === "insights" ? roleInsights(apps, projects, profile?.taxonomy ?? { tags: {} }) : null;
   const families = tab === "insights" ? roleFamilies(apps) : [];
-  const tabHref = (t: "progress" | "insights") => (t === "progress" ? "/app/home" : "/app/home?tab=insights");
+  const tabHref = (t: Tab) => (t === "progress" ? "/app/home" : `/app/home?tab=${t}`);
 
   return (
     <>
@@ -158,9 +167,14 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <Link href={tabHref("insights")} className={ui.tab} aria-current={tab === "insights" ? "page" : undefined} scroll={false}>
           Insights
         </Link>
+        <Link href={tabHref("analytics")} className={ui.tab} aria-current={tab === "analytics" ? "page" : undefined} scroll={false}>
+          Analytics
+        </Link>
       </nav>
 
-      {tab === "progress" ? (
+      {tab === "analytics" ? (
+        <AnalyticsTab apps={apps} events={stageEvents} today={today} range={range} family={params.family} noReplyDays={noReplyDaysFromEnv(env)} />
+      ) : tab === "progress" ? (
         <>
           <section className={ui.activities} aria-label="Your streaks">
             {m.activities.map((a) => (

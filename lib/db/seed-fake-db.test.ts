@@ -9,6 +9,7 @@ import { listProjects } from "../repos/projects";
 import { getLatestMasterCv, getApplicationCv } from "../repos/cvs";
 import { listSectors } from "../repos/sectors";
 import { getProfile } from "../repos/profiles";
+import { listStageEvents } from "../repos/stage-events";
 
 const USER = "00000000-0000-0000-0000-000000000001";
 const dataDir = join(process.cwd(), "data", "cvbuilder");
@@ -65,5 +66,15 @@ describe("seedFakeDb", () => {
     seedFakeDb(db, ws);
     const rows = db.rows("applications");
     expect(rows.some((r) => typeof r.jd_raw === "string" && r.jd_raw.length > 0)).toBe(true);
+  });
+
+  it("gives seeded applications the stage history migration 0027 backfills on a live database", async () => {
+    const ws = corpus();
+    const db = new FakeDb();
+    seedFakeDb(db, ws);
+    const events = await listStageEvents(db, USER);
+    const applied = ws.applications.filter((a) => a.application.appliedAt).length;
+    expect(events.filter((e) => e.to === "applied")).toHaveLength(applied);
+    expect(events.every((e) => e.backfilled && e.from === null)).toBe(true);
   });
 });

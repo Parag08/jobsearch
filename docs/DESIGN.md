@@ -601,6 +601,27 @@ the page has no animation.
   roles ask for, each requirement marked on your CV / done but not written down / not on
   record (the same rules as `/app/insights`), with a link there for the full list and the gap
   plan.
+- **Analytics tab** (added 2026-12-02; Parag asked for a view of "how many I applied to, how
+  many shortlisted me, how many went to interviews, how many rejected"). `/app/home?tab=analytics`
+  (`app/app/home/analytics.tsx`, rules in `lib/analytics/flow.ts`, geometry in
+  `lib/analytics/sankey.ts`). Range chips (30 days / 90 days / all time, `range=`) and, with two or
+  more role families, family chips (`family=`). A sentence of result ("2 of 4 applications got past
+  the CV", plus the way of applying that did best), six totals (applied, shortlisted, interviewed,
+  offers, rejected, still waiting), then the **flow**: a Sankey from Applied through Shortlisted
+  (screening), Interviewed (interview), Final round (case) to Offer (offer, negotiation). At each
+  stage the ones that stopped branch off as Rejected (closed lost), No reply (closed ghosted, or
+  open and unmoved for `ANALYTICS_NO_REPLY_DAYS`, a Setting; unset = never), Withdrawn, or Waiting.
+  Each application sits at the furthest stage it ever reached. Stage colours as the board;
+  rejected `--stage-closed` grey, no reply `--stage-saved`, withdrawn `--line-strong`, waiting
+  hatched / hollow. A band is chosen by clicking it or from the "Every band" list beside it
+  (keyboard-reachable buttons), which lists its applications. Below: stage by stage (the step
+  with the largest share that STOPPED is "Biggest drop-off"; waiting is not a drop), applications
+  per Monday week (last 26 at most) with median days to first reply / first interview / offer,
+  and shortlist rate by how you applied (referral = a referral contact; job board vs careers page
+  by the apply link's host, `data/analytics/job-boards.json`). Stage history is migration 0027;
+  applications closed before it are flagged under the chart, never guessed. On a phone the chart
+  scrolls sideways in its box. Designs: the "JobSearch — Pipeline analytics view" canvas
+  (desktop, phone list, empty state).
 - **Voice:** count effort, never failure. A closed application is a try ("Most close, and every
   one sharpens the next"). A quiet week is an invitation back in, never a scold.
 
