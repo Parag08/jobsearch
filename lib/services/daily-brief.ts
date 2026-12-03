@@ -36,18 +36,28 @@ export async function composeBrief({ db }: DailyBriefDeps, userId: string, today
       title: `Follow up with ${c.name}`,
       why: `follow-up due ${c.nextFollowup} (${c.warmth}${c.company ? `, ${c.company}` : ""})`,
       url: null,
+      page: "network" as const,
     })),
     ...staleApplications(applications, today).map((a) => ({
       title: `Nudge ${a.company} - ${a.role}`,
       why: `applied ${a.appliedAt}, no response yet`,
       url: null,
+      page: "pipeline" as const,
     })),
     ...sourced.slice(0, TOP_SOURCED).map((j) => ({
       title: `Review sourced: ${j.title} @ ${j.company}`,
       why: `score ${j.score ?? "unscored"} from ${j.source}`,
       url: j.url,
+      page: "roles" as const,
     })),
   ];
 
   return { date: today, items };
+}
+
+const PAGE_HREF = { network: "/app/network", pipeline: "/app", roles: "/app/watchlist" } as const;
+
+/** The in-app page for a brief item, or null when it has none (a brief saved before `page`). */
+export function briefHref(item: BriefItem): string | null {
+  return item.page ? PAGE_HREF[item.page] ?? null : null;
 }

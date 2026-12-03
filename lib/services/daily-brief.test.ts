@@ -4,7 +4,7 @@ import { insertApplication, type NewApplication } from "../repos/applications";
 import { insertContact } from "../repos/contacts";
 import { getBrief } from "../repos/briefs";
 import { upsertSourcedJobs } from "../repos/sourced-jobs";
-import { generateBrief } from "./daily-brief";
+import { briefHref, generateBrief } from "./daily-brief";
 
 const TODAY = "2026-08-29";
 
@@ -67,5 +67,11 @@ describe("generateBrief", () => {
     const db = new FakeDb();
     const brief = await generateBrief({ db }, "u1", TODAY);
     expect(brief.items).toEqual([]);
+  });
+
+  it("points each item at the page that deals with it", () => {
+    expect(briefHref({ title: "t", why: "w", url: null, page: "network" })).toBe("/app/network");
+    expect(briefHref({ title: "t", why: "w", url: "https://x", page: "roles" })).toBe("/app/watchlist");
+    expect(briefHref({ title: "t", why: "w", url: null })).toBeNull();
   });
 });
