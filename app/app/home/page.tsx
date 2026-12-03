@@ -19,6 +19,9 @@ import { familyLabel, toneFor } from "@/lib/pipeline-display";
 import { listStageEvents } from "@/lib/repos/stage-events";
 import { noReplyDaysFromEnv } from "@/lib/analytics/settings";
 import { briefHref, composeBrief } from "@/lib/services/daily-brief";
+import { setupChecklist } from "@/lib/home/setup";
+import { listApiTokens } from "@/lib/repos/api-tokens";
+import { getSourcingRecipe } from "@/lib/repos/sourcing";
 import ui from "../ui.module.css";
 import { AnalyticsTab, RANGES, type Range } from "./analytics";
 
@@ -119,7 +122,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const { db, userId } = w;
   const today = new Date().toISOString().slice(0, 10);
 
-  const [{ apps, rankedRoles }, contacts, outreachDates, attempts, cases, projects, profile, env, stageEvents, brief] = await Promise.all([
+  const [{ apps, rankedRoles }, contacts, outreachDates, attempts, cases, projects, profile, env, stageEvents, brief, tokens, recipe] = await Promise.all([
     loadDailySourcing(db, userId),
     listContacts(db, userId),
     listInteractionDates(db, userId),
@@ -130,7 +133,19 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     envFor(db, userId),
     tab === "analytics" ? listStageEvents(db, userId) : Promise.resolve([]),
     tab === "progress" ? composeBrief({ db }, userId, today).catch(() => null) : Promise.resolve(null),
+    tab === "progress" ? listApiTokens(db, userId).catch(() => []) : Promise.resolve([]),
+    tab === "progress" ? getSourcingRecipe(db, userId).catch(() => null) : Promise.resolve(null),
   ]);
+  const liveKeys = tokens.filter((t) => !t.revokedAt);
+  const setup = setupChecklist({
+    roles: projects.length,
+    points: projects.reduce((n, p) => n + p.bullets.length, 0),
+    targetTitles: recipe?.titles.length ?? 0,
+    assistantKeys: liveKeys.length,
+    assistantUsed: liveKeys.some((t) => t.lastUsedAt),
+    applications: apps.length,
+    contacts: contacts.length,
+  });
 
   const m = momentum({
     today,
@@ -186,6 +201,22 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               <ActivityCard key={a.key} a={a} practiceSeconds={m.practiceSeconds} />
             ))}
           </section>
+
+          {!setup.complete && (
+            <section className={ui.panel} aria-labelledby="setup-title">
+              <h2 id="setup-title">Set up · {setup.done} of {setup.steps.length}</h2>
+              <ul className={ui.rows}>
+                {setup.steps.map((step) => (
+                  <li key={step.key} className={ui.row}>
+                    <p>
+                      <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
+                      {step.done ? <span className={ui.sub} aria-label={`${step.text} (done)`}>{step.text}</span> : <Link href={step.href}>{step.text}</Link>}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {brief && brief.items.length > 0 && (
             <section className={ui.panel} aria-labelledby="brief-title">
