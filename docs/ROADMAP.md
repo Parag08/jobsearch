@@ -55,7 +55,7 @@ One record (bullet bank, stories, applications) feeds every stage; Improve write
 | Stage | State | The gap that matters most |
 |---|---|---|
 | Sourcing | Works; **the daily run is failing** | Missing repo secrets (S1) |
-| Networking | Network tab: add people, log conversations, follow-ups (N1, 2026-11-20) | No first-message draft yet (N2) |
+| Networking | Network tab: add people, log conversations, follow-ups (N1, 2026-11-20) | First-message draft shipped (N2, 2026-12-03); no follow-up drafts |
 | Applying | Works end to end: read, tailor, letter, export | Output is 7 of 12 against a hand-made CV; no honest rewording yet (A1, A2) |
 | Interview prep | Strongest stage: behavioural mock, cases, delivery scoring, per-application prep | Stories cannot be captured in the app (I1) |
 | Improve | Close with a reason, nothing else | No outcome record to learn from (V1) |
@@ -218,7 +218,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Network tab: add by name or pasted LinkedIn link, warmth, how you know them | Shipped 2026-11-20 (N1) | Rules | `/app/network`, `lib/networking/contacts.ts`, `lib/services/network.ts`, migration 0015 |
 | Log conversations, next follow-up date from warmth | Shipped 2026-11-20 (N1) | Rules | `afterInteraction`, `lib/outreach.ts` `nextFollowupDate` |
 | People you know on each watched company | Shipped 2026-11-20 (N1) | Rules | Watchlist company rows -> `/app/network?company=` |
-| Draft the first message | Built, not wired (N2) | AI | `buildMessageContext`; `draft-outreach` tier, no provider method |
+| Draft the first message | Shipped (N2, 2026-12-03) | AI | `buildMessageContext`; `draft-outreach` tier, no provider method |
 | Find alumni at a watched firm | Not started; contacts are typed or pasted, never fetched | You | decided 2026-11-10 |
 
 ### Applying

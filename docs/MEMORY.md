@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-03 - First-message draft on Network (N2)
+
+A person with no logged conversation shows "First message: what do you want to ask?" on Network (`app/app/network/draft-message.tsx`, `draftFirstMessageAction`). One premium call through `aiWrite` task `first-message` (canned in the demo), prompt from `lib/networking/first-message.ts#buildFirstMessagePrompt`: contact, shared ground, names of related roles and the user's one ask, never CV points. `checkFirstMessage` (rules, reusing the letter's `BANNED` and `NUMBER`) flags hype words, numbers the user did not give and length. The draft is editable and copyable; nothing is sent or saved, and the conversation is still logged by hand. Tokens logged as estimates under module `first-message`. Next: follow-up drafts that use the last exchange; an MCP tool so the agent can draft instead.
+
 ## 2026-12-03 - Agent activity log
 
 Every MCP tool call that is not read-only is recorded in `agent_activity` (migration 0028, mirrored in schema.sql): tool, the record it named (`lib/mcp/activity.ts#activityTarget` reads only reference keys, never content) and ok/failed. `handleMessage` calls `ctx.recordActivity` (set in `/api/mcp`); a logging failure never fails the call. Shown under Settings > Assistant > Recent activity (last 30, live mode only). Not built: undo, and which key made the change (the workspace does not carry the token id). db.yml applies 0028 on merge. Next: morning brief on the dashboard + in-app story capture.

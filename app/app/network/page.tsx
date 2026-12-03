@@ -9,6 +9,7 @@ import { monogram, shortDate, toneFor } from "@/lib/pipeline-display";
 import { norm, type Contact } from "@/lib/types";
 import { editContactAction, logConversationAction } from "./actions";
 import { AddContact } from "./add-contact";
+import { DraftMessage } from "./draft-message";
 import ui from "../ui.module.css";
 import s from "./network.module.css";
 
@@ -132,6 +133,8 @@ export default async function Network({ searchParams }: { searchParams: Promise<
                 </button>
               </div>
             </form>
+
+            {c.interactions.length === 0 && <DraftMessage contactId={c.id} name={c.name} />}
 
             {c.interactions.length > 0 && (
               <ol className={s.history}>

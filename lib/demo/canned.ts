@@ -22,6 +22,7 @@ export const CANNED_TASKS = [
   "full-turn",
   "full-debrief",
   "role-play",
+  "first-message",
 ] as const;
 export type CannedTask = (typeof CANNED_TASKS)[number];
 
@@ -111,6 +112,8 @@ const score = (base: number, bump: number) => Math.max(1, Math.min(5, base + bum
 
 export function cannedText(task: CannedTask, ctx: CannedContext): string {
   switch (task) {
+    case "first-message":
+      return "Hello, I came across your work and would value your view. I am exploring product roles and noticed we share some background. Would you have a few minutes for a short call in the coming weeks? Thank you for considering it.";
     case "cover-letter":
       return LETTER;
     case "role-plan":
