@@ -78,6 +78,8 @@ export interface ToolContext {
   customQuestionMaxChars?: number;
   /** The user's settings over the deployment's (envFor); the CV tools read their page and selection limits from it. */
   env?: Record<string, string | undefined>;
+  /** Called after every tool call that is not read-only (the activity log); a failure here never fails the call. */
+  recordActivity?: (entry: { tool: string; target: string | null; ok: boolean }) => Promise<void>;
 }
 
 /** MCP tool annotations: hints a client uses to decide when to ask the user before a call. */

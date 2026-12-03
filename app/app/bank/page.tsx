@@ -7,7 +7,9 @@ import { getProfile } from "@/lib/repos/profiles";
 import { needsMetric, nudgeQueue, POINTS_PER_ROLE } from "@/lib/onboarding";
 import { cvUsage, effectiveStrength, isRecentRole, strengthMix, todoItems } from "@/lib/bank/display";
 import { monogram, toneFor } from "@/lib/pipeline-display";
+import { listStories } from "@/lib/repos/stories";
 import { AddPoint, OpenOnHash, PointRow } from "./point";
+import { Stories } from "./story";
 import ui from "../ui.module.css";
 import s from "./bank.module.css";
 
@@ -30,10 +32,11 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ o
   const onlyGaps = q.only === "needs-number";
   const allTodos = q.todo === "all";
 
-  const [projects, profile, cvs] = await Promise.all([
+  const [projects, profile, cvs, stories] = await Promise.all([
     listProjects(db, userId),
     getProfile(db, userId),
     listApplicationCvs(db, userId).catch(() => []),
+    listStories(db, userId).catch(() => []),
   ]);
   const bullets = projects.flatMap((p) => p.bullets);
   const thisYear = new Date().getFullYear();
@@ -147,6 +150,12 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ o
               </ul>
             )}
             <AddPoint projectId={p.id} families={families} role={roleName(p)} />
+            <Stories
+              projectId={p.id}
+              role={roleName(p)}
+              stories={stories.filter((st) => st.projectId === p.id)}
+              points={(projects.find((x) => x.id === p.id)?.bullets ?? []).map((b) => ({ id: b.id, text: b.text }))}
+            />
           </details>
         );
       })}
