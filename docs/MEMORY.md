@@ -10,6 +10,10 @@ Every MCP tool call that is not read-only is recorded in `agent_activity` (migra
 
 Landing page has a "Pairs with your own AI assistant" section (`PAIRING` in `app/page.tsx`; each line must match a shipped tool) and the lede mentions it; the h1 is unchanged. Process map no longer marks role retirement and the cover letter as coming. Settings > Assistant setup now lists Claude Code, Cursor, VS Code, Codex CLI and a `mcp-remote` bridge for Claude Desktop and local-model apps (`lib/agent/client-setup.ts`, tested). README migration policy and ROADMAP agent rows corrected. Next in the series: agent activity log.
 
+## 2026-12-03 - Morning brief on Overview, story capture on Experience
+
+Roadmap X1 and I1. Overview > Progress lists today's brief (`composeBrief`, not saved; first 8 items; `BriefItem.page` + `briefHref` link each to Network, Pipeline or Today). Experience: each role has "Add a story" (`app/app/bank/story.tsx`, `lib/stories/form.ts#parseStoryForm`, `saveStoryAction`/`deleteStoryAction`), saved as typed with `source: "user"`; stories are listed per role and can be deleted, not edited. The brief panel was not seen in a browser: the local demo has nothing due. Next: first-message draft on Network (N2).
+
 ## 2026-12-03 - Applying over MCP
 
 First of a series closing the agent-pairing gaps (order: applying tools, landing + client setup, activity log, morning brief + story capture, first message, CV upload onboarding, backups + usage, OAuth, outcomes). An agent can now build the CV, write and store the cover letter, edit bank points and set sourcing targets: nine tools in `lib/mcp/tools.ts` (`APPLY_TOOLS`), service `lib/services/agent-apply.ts`, tests `lib/mcp/apply-tools.test.ts`, skills `prepare-application` and `capture-cv-point`, docs/MCP.md "Applying". No migration, no new model call (the agent writes the letter from the app's brief).

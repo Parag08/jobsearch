@@ -264,6 +264,8 @@ export interface BriefItem {
   title: string;
   why: string;
   url: string | null;
+  /** Where in the app the item is dealt with; absent on briefs saved before it existed. */
+  page?: "network" | "pipeline" | "roles";
 }
 
 export interface BriefRow {
