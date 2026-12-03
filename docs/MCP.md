@@ -41,6 +41,10 @@ requesting elevated permissions.
 | `set_stage` | Move a stage with a date and evidence; closing needs `confirmedByUser` |
 | `role_insights` | What a line of work asks for, against your record |
 
+## Activity log
+
+Every call to a tool that is not read-only is recorded in `agent_activity` (migration 0028): the tool, the record it named (a reference or name, never arguments) and whether it succeeded. The user sees the last 30 under Settings > Assistant > Recent activity.
+
 ## Applying
 
 Service: `lib/services/agent-apply.ts`. The agent never writes a CV line into an application: `tailor_cv` picks from the bank by the app's rules, and a new claim enters only as a bank point the user confirmed.

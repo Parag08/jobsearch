@@ -331,6 +331,7 @@ export interface RowMap {
   user_settings: UserSettingsRow;
   interviewer_ratings: InterviewerRatingRow;
   application_stage_events: ApplicationStageEventRow;
+  agent_activity: AgentActivityRow;
   ai_calls: AiCallRow;
   interview_mock_sessions: InterviewMockSessionRow;
 }
@@ -915,4 +916,14 @@ export interface InterviewerRatingRow {
   rating: "good" | "bad";
   better: string | null;
   updated_at?: string;
+}
+
+/** One change a connected assistant made over MCP (migration 0028); written only by /api/mcp. */
+export interface AgentActivityRow {
+  id: string;
+  user_id: string;
+  tool: string;
+  target: string | null;
+  ok: boolean;
+  at: string;
 }
