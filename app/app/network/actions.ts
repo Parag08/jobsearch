@@ -6,7 +6,7 @@ import { getWorkspace } from "@/lib/db";
 import { addContact, editContact, logConversation } from "@/lib/services/network";
 import type { ContactForm } from "@/lib/networking/contacts";
 import { GATEWAY_PREMIUM_MODEL } from "@/lib/adapters/vercel-gateway";
-import { buildFirstMessagePrompt, checkFirstMessage, cleanMessage, FIRST_MESSAGE, type MessageIssue } from "@/lib/networking/first-message";
+import { buildFirstMessagePrompt, checkFirstMessage, cleanMessage, FIRST_MESSAGE, messageFacts, type MessageIssue } from "@/lib/networking/first-message";
 import { buildMessageContext } from "@/lib/outreach";
 import { listContactsWithInteractions } from "@/lib/repos/contacts";
 import { getProfile } from "@/lib/repos/profiles";
@@ -107,7 +107,8 @@ export async function draftFirstMessageAction(contactId: string, _prev: DraftMes
   if (!contact) return { ask, error: "That person is no longer in your network." };
 
   const model = env.AI_GATEWAY_PREMIUM_MODEL ?? GATEWAY_PREMIUM_MODEL;
-  const prompt = buildFirstMessagePrompt(buildMessageContext(contact, projects), { ask, sender: profile?.displayName ?? "" });
+  const ctx = buildMessageContext(contact, projects);
+  const prompt = buildFirstMessagePrompt(ctx, { ask, sender: profile?.displayName ?? "" });
   try {
     const draft = cleanMessage(await aiWrite(w, "first-message", { model, prompt, json: false, maxOutputTokens: FIRST_MESSAGE.maxOutputTokens }));
     if (!draft) return { ask, error: "No draft came back. Try again." };
@@ -116,7 +117,7 @@ export async function draftFirstMessageAction(contactId: string, _prev: DraftMes
         date: new Date().toISOString().slice(0, 10), module: "first-message", model, tokensIn: estimateTokens(prompt), tokensOut: estimateTokens(draft),
       }).catch(() => undefined);
     }
-    return { ask, draft, issues: checkFirstMessage(draft, `${ask} ${prompt}`) };
+    return { ask, draft, issues: checkFirstMessage(draft, messageFacts(ctx, ask)) };
   } catch (e) {
     if (e instanceof AiCallLimitError) return { ask, error: "You have reached the AI limit for now. Try again later." };
     return { ask, error: "Couldn't draft the message. Try again." };

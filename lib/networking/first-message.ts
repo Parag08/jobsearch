@@ -27,6 +27,12 @@ export function buildFirstMessagePrompt(ctx: MessageContext, opts: { ask: string
   return lines.filter(Boolean).join("\n");
 }
 
+/** The facts the prompt gives the model: the only place a number in the draft may come from. */
+export function messageFacts(ctx: MessageContext, ask: string): string {
+  const c = ctx.contact;
+  return [ask, c.name, c.role, c.company, ...ctx.sharedGround, ...ctx.relevantProjects.slice(0, FIRST_MESSAGE.projects).map((p) => p.name)].filter(Boolean).join(" ");
+}
+
 /** The model's reply as a message: no wrapping quotes, no subject line. */
 export function cleanMessage(raw: string): string {
   return raw.trim().replace(/^subject:.*\n+/i, "").replace(/^["“]([\s\S]*)["”]$/, "$1").trim();
