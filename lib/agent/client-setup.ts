@@ -35,7 +35,8 @@ export function clientSetups(endpoint: string): ClientSetup[] {
     {
       id: "vscode",
       label: "VS Code (Copilot)",
-      where: "Add this to .vscode/mcp.json, or your user mcp.json.",
+      // The user file only: a workspace .vscode/mcp.json is easily committed with the key in it.
+      where: "Run \"MCP: Open User Configuration\" in VS Code and add this there, not to a project file.",
       snippet: json({ servers: { jobsearch: { type: "http", url: endpoint, headers: { Authorization: auth } } } }),
       copyLabel: "Copy config",
     },
@@ -51,7 +52,15 @@ export function clientSetups(endpoint: string): ClientSetup[] {
       label: "Claude Desktop or a local model",
       where: "For apps that only start local servers (Claude Desktop, LM Studio and others): add this to the app's MCP config. It needs Node.js.",
       snippet: json({
-        mcpServers: { jobsearch: { command: "npx", args: ["-y", "mcp-remote", endpoint, "--header", `Authorization: ${auth}`] } },
+        // The header value comes from env with no space in the argument: Claude Desktop on
+        // Windows splits an argument that contains one, and the key is then rejected.
+        mcpServers: {
+          jobsearch: {
+            command: "npx",
+            args: ["-y", "mcp-remote", endpoint, "--header", "Authorization:${AUTH_HEADER}"],
+            env: { AUTH_HEADER: auth },
+          },
+        },
       }),
       copyLabel: "Copy config",
     },
