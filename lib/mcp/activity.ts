@@ -1,19 +1,22 @@
 /**
  * The record a write named, for the activity log: a reference or a name, never content.
- * Only these argument keys are read, so CV text, letters and notes are not copied. An id
- * comes first because the tools resolve by id before externalRef; a person's or role's own
- * name comes before the company it belongs to.
+ * Only these argument keys are read, so CV text, letters and notes are not copied. The
+ * record's own id or reference comes first (tools resolve by id before externalRef), then
+ * what it hangs off, then a name: a role is shown with its company.
  */
-const TARGET_KEYS = ["id", "applicationId", "contactId", "bulletId", "questionId", "roleId", "externalRef", "name", "role", "projectId", "companyId", "company"] as const;
+const REF_KEYS = ["id", "applicationId", "contactId", "questionId", "roleId", "externalRef", "bulletId", "projectId", "companyId"] as const;
 const MAX = 160;
 
 export function activityTarget(args: unknown): string | null {
   if (!args || typeof args !== "object" || Array.isArray(args)) return null;
   const a = args as Record<string, unknown>;
-  for (const key of TARGET_KEYS) {
-    const v = a[key];
-    if (typeof v === "string" && v.trim()) return v.trim().slice(0, MAX);
+  const text = (key: string) => (typeof a[key] === "string" && a[key].trim() ? a[key].trim() : null);
+  for (const key of REF_KEYS) {
+    const v = text(key);
+    if (v) return v.slice(0, MAX);
   }
+  const named = text("name") ?? [text("role"), text("company")].filter(Boolean).join(", ");
+  if (named) return named.slice(0, MAX);
   // Tools that act on several records at once (remove_interview_questions).
   const refs = a.externalRefs;
   if (Array.isArray(refs)) {

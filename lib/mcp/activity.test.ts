@@ -22,6 +22,9 @@ describe("agent activity", () => {
     expect(activityTarget({ name: "Ray Tan", company: "Cognition" })).toBe("Ray Tan");
     expect(activityTarget({ companyId: "c-1", facts: [{ url: "https://x" }] })).toBe("c-1");
     expect(activityTarget({ externalRefs: ["q-1", "q-2"] })).toBe("q-1, q-2");
+    expect(activityTarget({ externalRef: "story-1", bulletId: "b-1" })).toBe("story-1");
+    expect(activityTarget({ role: "PM", company: "Cognition" })).toBe("PM, Cognition");
+    expect(activityTarget({ company: "Cognition" })).toBe("Cognition");
     expect(activityTarget("x")).toBeNull();
     expect(activityLabel("save_cover_letter")).toBe("Save cover letter");
   });
