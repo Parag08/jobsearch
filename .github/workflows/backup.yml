@@ -1,0 +1,36 @@
+# Nightly backup of what cannot be rebuilt (ROADMAP P5).
+#
+# Interview answers, practice attempts, contacts and applications are typed by hand, and the
+# free Supabase tier keeps no backups. This writes one gzipped JSON dump a night to the private
+# `backups` storage bucket and keeps the newest 14 (scripts/backup.ts, lib/backup/plan.ts).
+#
+# Needs three repository secrets: SUPABASE_DB_URL (already used by db.yml and keepalive.yml),
+# SUPABASE_URL and SUPABASE_SECRET_KEY (the same two sourcing.yml needs).
+#
+# A failed run is the warning: read it. Restore steps are in docs/BACKUP.md.
+name: backup
+
+on:
+  schedule:
+    - cron: "41 19 * * *" # 03:41 Singapore, off the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Dump and upload
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: npm run backup

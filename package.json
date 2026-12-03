@@ -21,6 +21,7 @@
     "ai:stream": "vite-node scripts/stream-demo.ts",
     "case:drill": "vite-node scripts/case-drill.ts",
     "db:migrate": "node scripts/db-migrate.mjs",
+    "backup": "vite-node scripts/backup.ts",
     "watchlist:refresh": "vite-node scripts/refresh-watchlist.ts",
     "interview:eval": "vite-node scripts/interviewer-eval.ts"
   },

@@ -291,7 +291,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Theme saved per account | Not started (X3); per browser today | `lib/theme.ts` |
 | CI: tests, typecheck, build; migrations on push; keepalive | Shipped | `.github/workflows/*` |
 | Architecture as data + 3D page, one diagram per flow | Built 2026-11-16 (local; not yet deployed) | `lib/architecture/graph.ts`, `/architecture` |
-| Backups, observability, limits, queue, cron routes | Not started | P5, P3, P4, P2, P1 |
+| Backups, observability, limits, queue, cron routes | Backup job and AI usage section added 2026-12-03 (no restore rehearsed, no error tracking); rest not started | P5, P3, P4, P2, P1 |
 
 ## 5. Risks and debt
 
