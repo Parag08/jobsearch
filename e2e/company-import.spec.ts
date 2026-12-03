@@ -91,6 +91,7 @@ test("dismisses the banner for one import and keeps its result and Undo below th
   await importTarget("Second Example");
   await expect(bannerHeading).toBeVisible();
   await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+  await expect(targets.getByRole("link", { name: "Second Example", exact: true })).toBeVisible();
 });
 
 test("does not render a dismissed banner before hydration on reload", async ({ demo: page }) => {
