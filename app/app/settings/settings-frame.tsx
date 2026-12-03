@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { SECTIONS, settingsHref, type SettingsSection } from "@/lib/settings/sections";
 import { AppearancePicker } from "../../_components/theme-toggle";
 import ui from "../ui.module.css";
@@ -11,20 +11,39 @@ import styles from "./settings.module.css";
 interface Result { key: string; label: string; section: SettingsSection; group: string }
 const sections = Object.entries(SECTIONS) as [SettingsSection, string][];
 const ClearSearch = createContext<() => void>(() => {});
+const SectionReady = createContext<() => void>(() => {});
 
 export function useClearSettingsSearch() {
   return useContext(ClearSearch);
 }
 
-export function SettingsFrame({ section, searchable, loadFailed, children }: {
+export function SettingsSectionReady({ children }: { children: ReactNode }) {
+  const onReady = useContext(SectionReady);
+  useEffect(() => { onReady(); }, [onReady]);
+  return <>{children}</>;
+}
+
+export function SettingsLoadError({ section }: { section: SettingsSection }) {
+  return (
+    <>
+      {section !== "assistant" && <h1 className={styles.title}>{SECTIONS[section]}</h1>}
+      <div className={styles.notice} role="alert">
+        <p>Couldn’t load this section. Your saved settings haven’t changed.</p>
+        <button className={ui.btn} type="button" onClick={() => location.reload()}>Try again</button>
+      </div>
+    </>
+  );
+}
+
+export function SettingsFrame({ section, searchable, children }: {
   section: SettingsSection;
   searchable: Result[];
-  loadFailed?: boolean;
   children: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState(false);
   const [jump, setJump] = useState("");
+  const [readyCount, setReadyCount] = useState(0);
   const dialogHost = useRef<HTMLDivElement>(null);
   const queryHash = useRef("");
   const needle = query.trim().toLowerCase();
@@ -51,7 +70,9 @@ export function SettingsFrame({ section, searchable, loadFailed, children }: {
       target.scrollIntoView({ block: "center" });
       target.focus({ preventScroll: true });
     }
-  }, [jump, needle, loadFailed]);
+  }, [jump, needle, readyCount]);
+
+  const markReady = useCallback(() => setReadyCount((n) => n + 1), []);
 
   return (
     <div className={styles.layout} data-settings ref={dialogHost}>
@@ -92,13 +113,12 @@ export function SettingsFrame({ section, searchable, loadFailed, children }: {
             </a>) : <div className={styles.notice}><h3>No matching settings</h3><p>Try a term such as follow-up, CV or assistant.</p></div>}
         </section>}
         <div hidden={!!needle}>
-          {(section === "assistant" || loadFailed) && <h1 className={styles.title}>{SECTIONS[section]}</h1>}
-          {loadFailed ? <div className={styles.notice} role="alert">
-            <p>Couldn’t load this section. Your saved settings haven’t changed.</p>
-            <button className={ui.btn} type="button" onClick={() => location.reload()}>Try again</button>
-          </div> : <SettingsDialogHost.Provider value={dialogHost}>
-            <ClearSearch.Provider value={() => setQuery("")}>{children}</ClearSearch.Provider>
-          </SettingsDialogHost.Provider>}
+          {section === "assistant" && <h1 className={styles.title}>{SECTIONS[section]}</h1>}
+          <SettingsDialogHost.Provider value={dialogHost}>
+            <SectionReady.Provider value={markReady}>
+              <ClearSearch.Provider value={() => setQuery("")}>{children}</ClearSearch.Provider>
+            </SectionReady.Provider>
+          </SettingsDialogHost.Provider>
         </div>
       </div>
     </div>
