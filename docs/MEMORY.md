@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-03 - Agent pairing on the landing page, more client setup
+
+Landing page has a "Pairs with your own AI assistant" section (`PAIRING` in `app/page.tsx`; each line must match a shipped tool) and the lede mentions it; the h1 is unchanged. Process map no longer marks role retirement and the cover letter as coming. Settings > Assistant setup now lists Claude Code, Cursor, VS Code, Codex CLI and a `mcp-remote` bridge for Claude Desktop and local-model apps (`lib/agent/client-setup.ts`, tested). README migration policy and ROADMAP agent rows corrected. Next in the series: agent activity log.
+
 ## 2026-12-03 - Applying over MCP
 
 First of a series closing the agent-pairing gaps (order: applying tools, landing + client setup, activity log, morning brief + story capture, first message, CV upload onboarding, backups + usage, OAuth, outcomes). An agent can now build the CV, write and store the cover letter, edit bank points and set sourcing targets: nine tools in `lib/mcp/tools.ts` (`APPLY_TOOLS`), service `lib/services/agent-apply.ts`, tests `lib/mcp/apply-tools.test.ts`, skills `prepare-application` and `capture-cv-point`, docs/MCP.md "Applying". No migration, no new model call (the agent writes the letter from the app's brief).
