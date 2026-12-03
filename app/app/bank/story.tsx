@@ -75,6 +75,9 @@ function StoryRow({ story }: { story: Story }) {
 
 function StoryForm({ projectId, points, onDone }: { projectId: string; points: { id: string; text: string }[]; onDone: () => void }) {
   const [state, save, saving] = useActionState<PointState, FormData>(saveStoryAction, {});
+  // Controlled: React resets a form after its action, which would wipe a draft the server refused.
+  const [text, setText] = useState({ situation: "", task: "", action: "", result: "" });
+  const [bulletId, setBulletId] = useState("");
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
@@ -89,13 +92,14 @@ function StoryForm({ projectId, points, onDone }: { projectId: string; points: {
         {PARTS.map((p, i) => (
           <label key={p.name} className={s.field}>
             <span className={s.fieldLabel}>{p.label} · {p.hint}</span>
-            <textarea name={p.name} className={`${ui.input} ${s.textarea}`} rows={p.required ? 3 : 2} maxLength={STORY_FIELD_MAX} required={p.required} autoFocus={i === 0} />
+            <textarea name={p.name} className={`${ui.input} ${s.textarea}`} rows={p.required ? 3 : 2} maxLength={STORY_FIELD_MAX} required={p.required} autoFocus={i === 0}
+              value={text[p.name]} onChange={(e) => setText({ ...text, [p.name]: e.target.value })} />
           </label>
         ))}
         {points.length > 0 && (
           <label className={s.field}>
             <span className={s.fieldLabel}>Point it backs (optional)</span>
-            <select name="bulletId" className={ui.input} defaultValue="">
+            <select name="bulletId" className={ui.input} value={bulletId} onChange={(e) => setBulletId(e.target.value)}>
               <option value="">None</option>
               {points.map((b) => (
                 <option key={b.id} value={b.id}>{b.text.length > 90 ? `${b.text.slice(0, 90)}…` : b.text}</option>

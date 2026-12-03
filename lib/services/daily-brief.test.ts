@@ -4,6 +4,7 @@ import { insertApplication, type NewApplication } from "../repos/applications";
 import { insertContact } from "../repos/contacts";
 import { getBrief } from "../repos/briefs";
 import { upsertSourcedJobs } from "../repos/sourced-jobs";
+import { setSourcingDecision } from "../repos/sourcing";
 import { briefHref, generateBrief } from "./daily-brief";
 
 const TODAY = "2026-08-29";
@@ -67,6 +68,16 @@ describe("generateBrief", () => {
     const db = new FakeDb();
     const brief = await generateBrief({ db }, "u1", TODAY);
     expect(brief.items).toEqual([]);
+  });
+
+  it("leaves out a role set aside in Today", async () => {
+    const db = new FakeDb();
+    const [job] = await upsertSourcedJobs(db, "u1", [
+      { source: "adzuna", externalId: "1", title: "PM", company: "Sea", location: null, url: "https://j.test/1", postedAt: null, score: 92, status: "new" },
+    ]);
+    expect((await generateBrief({ db }, "u1", TODAY)).items).toHaveLength(1);
+    await setSourcingDecision(db, "u1", job!.id, "dismissed");
+    expect((await generateBrief({ db }, "u1", TODAY)).items).toEqual([]);
   });
 
   it("points each item at the page that deals with it", () => {
