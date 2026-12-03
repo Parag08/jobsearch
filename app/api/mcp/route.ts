@@ -5,6 +5,7 @@ import { capReads, handleBody, MAX_READS_PER_REQUEST } from "@/lib/mcp/server";
 import { statelessStatus, usesStatelessHttp, validateStatelessHeaders } from "@/lib/mcp/http";
 import { createLlm, withLedger } from "@/lib/adapters/llm-factory";
 import { customQuestionMaxCharsFromEnv } from "@/lib/interview/custom-questions";
+import { logAgentActivity } from "@/lib/repos/agent-activity";
 import { logTokens } from "@/lib/repos/token-ledger";
 import { withAiCallLimit } from "@/lib/services/ai-write";
 
@@ -81,6 +82,8 @@ export async function POST(request: Request): Promise<Response> {
       llm,
       customQuestionMaxChars: customQuestionMaxCharsFromEnv(env),
       env,
+      // Stamped when the call finished, not when the request arrived, so a batch keeps its order.
+      recordActivity: (e) => logAgentActivity(db, userId, { ...e, at: new Date().toISOString() }),
     });
     if (reply === null) return new Response(null, { status: 202 });
     return NextResponse.json(reply, { status: stateless && !Array.isArray(reply) ? statelessStatus(reply) : 200 });

@@ -17,6 +17,7 @@
 -- ============================================================================
 
 -- ---- teardown (full replace, no live data yet) -----------------------------
+drop table if exists agent_activity cascade;
 drop table if exists application_stage_events cascade;
 drop table if exists interview_mock_sessions cascade;
 drop table if exists ai_calls cascade;
@@ -1042,3 +1043,21 @@ revoke all on function public.record_stage_event() from public, anon, authentica
 create trigger applications_stage_event
   after insert or update of stage on applications
   for each row execute function public.record_stage_event();
+
+-- ---- what a connected assistant changed (0028) ---------------------------------------------
+-- One row per MCP tool call that is not read-only. Written only by the MCP endpoint (service
+-- key); the owner reads. No arguments or results are stored.
+create table agent_activity (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles (user_id) on delete cascade,
+  tool text not null check (char_length(tool) <= 80),
+  target text check (char_length(target) <= 160),
+  ok boolean not null,
+  at timestamptz not null default now()
+);
+create index agent_activity_user on agent_activity (user_id, at desc);
+
+alter table agent_activity enable row level security;
+create policy "read own agent activity" on agent_activity for select using (user_id = auth.uid());
+revoke all on public.agent_activity from anon, authenticated;
+grant select on public.agent_activity to authenticated;
