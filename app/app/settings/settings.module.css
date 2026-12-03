@@ -243,3 +243,12 @@
   .heading { min-height: 0; justify-content: flex-end; margin-bottom: 0; }
   .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+
+.usageTotals { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 8px; }
+.usageTotals div { display: grid; }
+.usageTotals dt { color: var(--ink-soft); font-size: 0.85rem; }
+.usageTotals dd { margin: 0; font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.usageTable { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 0 0 14px; }
+.usageTable th { text-align: left; font-weight: 500; color: var(--ink-soft); padding: 8px 0; border-bottom: 1px solid var(--line); }
+.usageTable td { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.usageTable th:not(:first-child), .usageTable td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; white-space: nowrap; }

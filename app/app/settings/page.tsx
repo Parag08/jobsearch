@@ -12,6 +12,7 @@ import Loading from "../loading";
 import { AssistantSection } from "./assistant-section";
 import { SettingsForm, type FieldView, type ModelOption } from "./settings-form";
 import { SettingsFrame, SettingsLoadError, SettingsSectionReady } from "./settings-frame";
+import { UsageSection } from "./usage-section";
 
 const { _note, ...modelPreferences } = preferences;
 const PREFS: Record<string, string[]> = modelPreferences;
@@ -27,6 +28,9 @@ async function SectionContent({ section }: { section: SettingsSection }) {
   try {
     if (section === "assistant") {
       return <SettingsSectionReady>{await AssistantSection(w)}</SettingsSectionReady>;
+    }
+    if (section === "usage") {
+      return <SettingsSectionReady>{await UsageSection(w)}</SettingsSectionReady>;
     }
     if (section === "job-search") {
       const recipe = await getSourcingRecipe(w.db, w.userId);
