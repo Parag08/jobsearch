@@ -1,7 +1,9 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { DEMO_COOKIE, DEMO_KITS_COOKIE } from "@/lib/demo/visitors";
 import { getWorkspace } from "@/lib/db";
 import { createOAuthCode, getOAuthClient } from "@/lib/db/oauth";
 import { hashToken } from "@/lib/agent/token";
@@ -40,4 +42,16 @@ export async function decideAction(_prev: ConsentState, f: FormData): Promise<Co
   });
   if (!stored) return { error: "Could not connect. Open JobSearch once, then try again from your assistant." };
   redirect(authorizeRedirect(req.redirectUri, { code, state: req.state }));
+}
+
+/** Leave the demo and come back to the same request, which then asks for sign-in if needed. */
+export async function leaveDemoAction(f: FormData): Promise<void> {
+  const req = parseAuthorize(Object.fromEntries([...f.entries()].filter((e): e is [string, string] => typeof e[1] === "string")));
+  const jar = await cookies();
+  jar.delete(DEMO_COOKIE);
+  jar.delete(DEMO_KITS_COOKIE);
+  if (!req.ok) redirect("/signin");
+  const query = new URLSearchParams();
+  for (const [k, v] of f.entries()) if (typeof v === "string" && !k.startsWith("$")) query.set(k, v);
+  redirect(`/oauth/authorize?${query}`);
 }

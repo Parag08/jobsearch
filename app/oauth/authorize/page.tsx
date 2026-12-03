@@ -7,6 +7,7 @@ import { getOAuthClient } from "@/lib/db/oauth";
 import { parseAuthorize } from "@/lib/oauth/protocol";
 import page from "../../signin/page.module.css";
 import styles from "./authorize.module.css";
+import { leaveDemoAction } from "./actions";
 import { Consent } from "./consent";
 
 export const metadata: Metadata = { title: "Connect an assistant - JobSearch", robots: { index: false } };
@@ -41,13 +42,22 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   const req = parseAuthorize(params);
   if (!req.ok) return <Problem text={req.reason} />;
 
+  const query: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) if (typeof v === "string") query[k] = v;
+
   const w = await getWorkspace();
-  if (!w) {
-    const query = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (typeof v === "string") query.set(k, v);
-    redirect(`/signin?next=${encodeURIComponent(`/oauth/authorize?${query}`)}`);
+  if (!w) redirect(`/signin?next=${encodeURIComponent(`/oauth/authorize?${new URLSearchParams(query)}`)}`);
+  if (w.mode !== "live") {
+    return (
+      <Shell>
+        <div className={page.intro}><h1>Cannot connect the demo</h1><p className={page.sub}>An assistant connects to your own account, not the demo.</p></div>
+        <form action={leaveDemoAction} className={styles.form}>
+          {Object.entries(query).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          <div className={styles.buttons}><button type="submit" className={styles.allow}>Leave the demo and sign in</button></div>
+        </form>
+      </Shell>
+    );
   }
-  if (w.mode !== "live") return <Problem text="The demo cannot connect an assistant. Sign in with your own account first." />;
 
   const client = await getOAuthClient(req.clientId);
   if (!client || !client.redirectUris.includes(req.redirectUri)) {
