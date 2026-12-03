@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildFirstMessagePrompt, checkFirstMessage, cleanMessage, FIRST_MESSAGE } from "./first-message";
+import { buildFirstMessagePrompt, checkFirstMessage, cleanMessage, FIRST_MESSAGE, messageFacts } from "./first-message";
 import { buildMessageContext } from "../outreach";
 import type { Contact, Project } from "../types";
 
@@ -26,6 +26,12 @@ describe("first message", () => {
     expect(checkFirstMessage("Hi Ray, could I ask for 15 minutes about the payments team?", allowed)).toEqual([]);
     expect(checkFirstMessage("Hi Ray, I grew revenue 40% and am passionate about payments.", allowed).map((i) => i.kind)).toEqual(["banned-word", "number"]);
     expect(checkFirstMessage(Array(FIRST_MESSAGE.maxWords + 5).fill("word").join(" "), allowed).map((i) => i.kind)).toEqual(["length"]);
+  });
+
+  it("allows numbers from the given facts only, not from the prompt's own rules", () => {
+    const facts = messageFacts(buildMessageContext(contact, [project]), "a short call");
+    expect(checkFirstMessage("Hi Ray, fellow INSEAD 25D here.", facts)).toEqual([]);
+    expect(checkFirstMessage(`I led ${FIRST_MESSAGE.maxWords} people.`, facts).map((i) => i.kind)).toEqual(["number"]);
   });
 
   it("strips quotes and a subject line the model may add", () => {
