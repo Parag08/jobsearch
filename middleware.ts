@@ -75,6 +75,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except static assets and images, and the MCP endpoint (token auth, no session to refresh).
-  matcher: ["/((?!api/mcp|_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico)$).*)"],
+  // Everything except static assets and images, and the MCP and OAuth machine endpoints (no session to refresh).
+  matcher: ["/((?!api/mcp|api/oauth|\\.well-known|_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico)$).*)"],
 };
