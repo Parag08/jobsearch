@@ -16,6 +16,8 @@ import { listMockSessionSummaries } from "@/lib/repos/mock-sessions";
 import { fullInterviewsFor, generalInterviewCard, fullPlanFor } from "@/lib/services/full-interview";
 import { matchCompetencies } from "@/lib/stories/competencies";
 import { companySlug } from "@/lib/interview/company-questions";
+import { weakestArea } from "@/lib/interview/weakest";
+import { DIMENSION_HELP, outOfFive } from "@/lib/interview/score";
 import { companyPracticeApplication, type PausedPractice } from "@/lib/interview/launch";
 import { listCompanyQuestions, listCustomQuestions, questionBank } from "./bank";
 import PreparationPage, { type Params } from "./preparation-page";
@@ -79,8 +81,22 @@ export default async function Interview({ searchParams }: { searchParams: Promis
     }
     return { id: q.id, text: q.text, ...(applicationIds ? { applicationIds } : {}) };
   });
+  // Practice chosen by score (I3): only questions that can still be opened here.
+  const weak = weakestArea(attempts.filter((a) => allQuestions.some((q) => q.id === a.questionId)));
+  const weakQuestions = weak ? weak.questionIds.flatMap((id) => { const q = allQuestions.find((x) => x.id === id); return q ? [q] : []; }) : [];
   return <PreparationWorkspace><div className={styles.workspace}>
     <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={launchQuestions} paused={paused} unscoped={unscoped} />
+    {weak && (!params.tab || params.tab === "behavioural") && !params.q && (
+      <section className={`${ui.panel} ${styles.weak}`} aria-labelledby="weak-h" data-prep-chrome="">
+        <h2 id="weak-h">Work on {weak.dimension} next</h2>
+        <p className={ui.sub}>{DIMENSION_HELP[weak.dimension]}. Your lowest score: {outOfFive(weak.average)} on average over your last {weak.answers} questions.</p>
+        <ul className={styles.weakList}>
+          {weakQuestions.map((q) => (
+            <li key={q.id}><Link href={`/app/interview?${new URLSearchParams({ q: q.id, ...(questionApplications[q.id] ? { application: questionApplications[q.id] } : {}) })}`}>{q.text}</Link></li>
+          ))}
+        </ul>
+      </section>
+    )}
     <nav className={ui.tabs} aria-label="Practice" data-prep-chrome="">
       <Link className={ui.tab} href="/app/interview" aria-current={!params.tab || params.tab === "behavioural" ? "page" : undefined}>Questions</Link><Link className={ui.tab} href="/app/interview?prep=general&tab=technical" aria-current={params.tab === "technical" ? "page" : undefined}>Technical</Link><Link className={ui.tab} href="/app/interview?prep=general&tab=casing" aria-current={params.tab === "casing" ? "page" : undefined}>Cases</Link>
     </nav>

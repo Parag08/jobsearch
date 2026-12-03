@@ -113,3 +113,7 @@
   .answer { padding: 18px 16px; }
   .roomControls { gap: 8px; }
 }
+
+/* ---- weakest area ---- */
+.weak h2 { text-transform: none; }
+.weakList { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }

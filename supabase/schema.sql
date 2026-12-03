@@ -17,6 +17,7 @@
 -- ============================================================================
 
 -- ---- teardown (full replace, no live data yet) -----------------------------
+drop table if exists application_outcomes cascade;
 drop table if exists agent_activity cascade;
 drop table if exists application_stage_events cascade;
 drop table if exists interview_mock_sessions cascade;
@@ -1061,3 +1062,23 @@ alter table agent_activity enable row level security;
 create policy "read own agent activity" on agent_activity for select using (user_id = auth.uid());
 revoke all on public.agent_activity from anon, authenticated;
 grant select on public.agent_activity to authenticated;
+
+-- What happened to a closed application (migration 0030): typed by the user, one row per application.
+create table application_outcomes (
+  application_id uuid primary key references applications (id) on delete cascade,
+  user_id uuid not null references profiles (user_id) on delete cascade,
+  reached_stage app_stage check (reached_stage is distinct from 'closed'),
+  closed_by text not null check (closed_by in ('me', 'them', 'nobody')),
+  notes text not null default '' check (length(notes) <= 2000),
+  updated_at timestamptz not null default now()
+);
+create index application_outcomes_user on application_outcomes (user_id);
+
+alter table application_outcomes enable row level security;
+
+create policy "own rows" on application_outcomes for all
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from applications a where a.id = application_id and a.user_id = auth.uid())
+  );

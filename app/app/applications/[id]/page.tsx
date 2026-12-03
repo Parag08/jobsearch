@@ -11,6 +11,10 @@ import { shownBulletText } from "@/lib/stories/prep-view";
 import { applicationGaps } from "@/lib/editorial";
 import { canTransition } from "@/lib/pipeline";
 import { familyLabel, shortDate } from "@/lib/pipeline-display";
+import { REACHABLE, defaultClosedBy, reachedFromEvents } from "@/lib/outcomes/outcome";
+import { getOutcome } from "@/lib/repos/outcomes";
+import { listStageEvents } from "@/lib/repos/stage-events";
+import { OutcomeForm } from "./outcome-form";
 import { STAGES, type Bullet, type ClosedReason, type Stage } from "@/lib/types";
 import { draftCoverLetterAction, editCoverLetterAction, moveStage, setNextAction, tailorCvAction } from "../../actions";
 import { getCoverLetter } from "@/lib/repos/cover-letters";
@@ -88,6 +92,9 @@ export default async function ApplicationPage({
     app.jdExtract ? null : getJdRaw(db, userId, id),
     envFor(db, userId),
   ]);
+  const [outcome, stageEvents] = app.stage === "closed"
+    ? await Promise.all([getOutcome(db, userId, id), listStageEvents(db, userId)])
+    : [null, []];
   const today = new Date().toISOString().slice(0, 10);
   const followUpDays = applyFollowUpDaysFromEnv(env);
   const fullSettings = app.closedReason === null ? optionalFullInterviewSettings(env) : null;
@@ -149,9 +156,16 @@ export default async function ApplicationPage({
           Stage
         </h2>
         {closed ? (
-          <p className={s.closed}>
-            {app.closedReason ? `Closed: ${CLOSED_LABEL[app.closedReason]}.` : "Closed."}
-          </p>
+          <>
+            <p className={s.closed}>
+              {app.closedReason ? `Closed: ${CLOSED_LABEL[app.closedReason]}.` : "Closed."}
+            </p>
+            <OutcomeForm
+              applicationId={app.id}
+              stages={REACHABLE.map((st) => ({ value: st, label: familyLabel(st) }))}
+              initial={outcome ?? { reachedStage: reachedFromEvents(stageEvents, app.id), closedBy: defaultClosedBy(app.closedReason ?? "withdrawn"), notes: "" }}
+            />
+          </>
         ) : (
           <ol className={s.stepper}>
             {ROAD.map((st, i) => {

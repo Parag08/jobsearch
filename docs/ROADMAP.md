@@ -132,7 +132,7 @@ Ranked. H0 first because the rest builds on data that must be right.
    due count on the pipeline links to real rows a user created in the app.
 10. **X1 - Morning brief on `/app`** (S). Surface `/api/brief` (new roles, follow-ups due, stale
     applications) as the first thing on the dashboard. In-app only. *Deps:* S1; better with N1.
-11. **V1 - Record outcomes properly** (S). Stage reached, who closed it, free notes, per application
+11. **V1 - Record outcomes properly** (S). *Shipped 2026-12-03 (migration 0030, `lib/outcomes/`).* Stage reached, who closed it, free notes, per application
     (answers DESIGN section 7 Q7). Everything else in Improve reads this.
 
 ### Next
@@ -154,7 +154,7 @@ Ranked. H0 first because the rest builds on data that must be right.
     variant), then one small-tier call that turns the pattern into three concrete changes. *Deps:* V1
     and about ten closed applications.
 20. **I2 - Link answers to CV bullets** (S). So `numberConsistency` checks spoken numbers against the CV.
-21. **I3 - Drill the weakest dimension** (S). Choose practice from the lowest scores in
+21. **I3 - Drill the weakest dimension** (S). *Shipped 2026-12-03 for behavioural scores (`lib/interview/weakest.ts`); case scores not yet.* Choose practice from the lowest scores in
     `interview_attempts` and `case_sessions`.
 22. **N2 - Draft the first message** (S-M). `buildMessageContext` exists; needs a provider method on the
     premium tier and the voice checks the letters use. *Deps:* N1.
@@ -258,7 +258,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Prep for this exact application | Shipped 2026-10-29 | Rules | `lib/stories/{prep,prep-view}.ts` |
 | Capture a STAR story in the app | Not started (I1) | You | `lib/repos/stories.ts` has `draftStory` / `saveStory` |
 | Answers checked against CV numbers | Built, not wired (I2) | Rules | `lib/stories/consistency.ts` |
-| Drill the weakest dimension | Not started (I3) | Rules | data exists in `interview_attempts`, `case_sessions` |
+| Drill the weakest dimension | Shipped 2026-12-03 (behavioural only) | Rules | `lib/interview/weakest.ts` |
 
 ### Improve
 
@@ -266,7 +266,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 |---|---|---|---|
 | Close an application with a reason | Shipped | You | `moveStage` + `ClosedReason` |
 | Gap plan across roles | Shipped 2026-11-14 | AI (premium) | `lib/services/role-plan.ts` |
-| Record the stage reached + notes | Not started (V1) | You | - |
+| Record the stage reached + notes | Shipped 2026-12-03 | You | `lib/outcomes/outcome.ts`, `application_outcomes` |
 | Pattern across outcomes | Not started (V2) | Rules + AI | - |
 | Improvement pointers | Not started (V2) | AI | - |
 
