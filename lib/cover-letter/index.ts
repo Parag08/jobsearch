@@ -144,8 +144,8 @@ export interface LetterIssue {
 }
 
 const CONTRACTION = /\b[A-Za-z]+(?:'|’)(?:m|re|s|ve|ll|d|t)\b/g;
-const BANNED = /\b(passionate|passion|excited|exciting|thrilled|world-class|best-in-class|incredible|amazing)\b/gi;
-const NUMBER = /\d+(?:[.,]\d+)*%?/g;
+export const BANNED = /\b(passionate|passion|excited|exciting|thrilled|world-class|best-in-class|incredible|amazing)\b/gi;
+export const NUMBER = /\d+(?:[.,]\d+)*%?/g;
 
 /**
  * Voice and honesty checks (DESIGN §2 "Voice rules"). Numbers are allowed only
