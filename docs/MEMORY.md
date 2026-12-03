@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-02 - Settings Advanced client navigation
+
+Clicking Advanced from another Settings section intermittently left the page on Job search (~50–80% failure in isolation, also hitting the hands-free E2E under load). `SettingsPage` awaited `loadCatalog` at the page root while `/app/settings` has `loading.tsx`, causing Next.js 15.5.29's same-path query-string navigation to stream in two chunks separated by the catalog fetch (~80–120ms) and intermittently drop the client transition; PR #87's 2s lookup bound does not prevent this. Moved async section loading into a `<Suspense key={section}>` child inside `SettingsFrame` and added `SettingsSectionReady` so hash-fragment jumps still open and focus controls once the section mounts. Verified with typecheck, 1,458 unit tests, 20x hands-free E2E, 3x Settings E2E (48/48), and repeated full E2E runs (92/92). PR opened for QA before Parag reviews and merges.
+
 ## 2026-12-02 - Full interview Pause & leave
 
 A second press while the landing refresh was in flight could strand the full room on both desktop and phone. Direct full and single-question room exits now load `/app/interview` in one browser navigation, which reads fresh session data without combining App Router push and refresh. The browser regression holds the first response, presses again, and checks that Resume reopens the exact saved session and draft. The original QA run had no pause trace, so its trigger is unknown.
