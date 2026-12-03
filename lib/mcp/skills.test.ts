@@ -19,7 +19,7 @@ const meta = {
 const rpc = (method: string, params: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id: "one", method, params });
 const modern = (method: string, params: Record<string, unknown> = {}) =>
   handleMessage(rpc(method, { ...params, _meta: meta }), ctx);
-const names = ["record-application-event", "prepare-interview-round", "weekly-pipeline-review"];
+const names = ["record-application-event", "prepare-interview-round", "weekly-pipeline-review", "prepare-application", "capture-cv-point"];
 const uriFor = (name: string) => `skill://${name}/SKILL.md`;
 
 describe("Skills over MCP (SEP-2640)", () => {

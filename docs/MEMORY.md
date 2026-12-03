@@ -2,6 +2,12 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-03 - Applying over MCP
+
+First of a series closing the agent-pairing gaps (order: applying tools, landing + client setup, activity log, morning brief + story capture, first message, CV upload onboarding, backups + usage, OAuth, outcomes). An agent can now build the CV, write and store the cover letter, edit bank points and set sourcing targets: nine tools in `lib/mcp/tools.ts` (`APPLY_TOOLS`), service `lib/services/agent-apply.ts`, tests `lib/mcp/apply-tools.test.ts`, skills `prepare-application` and `capture-cv-point`, docs/MCP.md "Applying". No migration, no new model call (the agent writes the letter from the app's brief).
+
+Not done: export over MCP returns the app download path, not the file (needs a signed link). Daily sourcing still fails until `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are repository secrets.
+
 ## 2026-12-02 - Company import View Companies race
 
 QA's flaky import E2E (View Companies sometimes showed the pre-import Companies page, e.g. "Last import: Import undone" without the new target) was a product bug. The wizard called `router.replace(?result=1)` straight after `await saveCompanyImport`, while Next was still applying the action's result; a navigation then marks the pending server action discarded, so its revalidation never reached the client router and the next View Companies reused the stale page. The wizard now replaces the URL in an effect after the receipt renders. Rule going forward: never start a router navigation in the same tick a server action resolves - navigate from an effect, or redirect in the action. Reproduced 4/40 under CPU load before the fix; 60/60 and the full import spec 70/70 under the same load after. Parag merges.
