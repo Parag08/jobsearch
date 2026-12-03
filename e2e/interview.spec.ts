@@ -4,8 +4,7 @@ import { appLink, expect, test } from "./demo";
 
 async function openPractice(page: Page) {
   await page.goto("/app/interview?view=prepare&prep=general");
-  await expect(page.getByRole("combobox", { name: "Preparing for" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Preparing for" }).selectOption("general");
+  await expect(page.getByRole("combobox", { name: "Preparing for" })).toHaveValue("general");
   return page.getByRole("navigation", { name: "Practice", exact: true });
 }
 
@@ -39,7 +38,9 @@ test("Interview prep switches company, question and technical views and keeps wr
 
 test("Cases opens a case, accepts a typed answer, and saves the scored debrief", async ({ demo: page }) => {
   const tabs = await openPractice(page);
-  await tabs.getByRole("link", { name: "Cases" }).click();
+  const cases = tabs.getByRole("link", { name: "Cases", exact: true });
+  await cases.click();
+  await expect(cases).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: /Ledgerline: which software company to buy/ }).click();
   await expect(page.getByRole("heading", { name: /Ledgerline: which software company to buy/ })).toBeVisible();
   await page.getByRole("checkbox", { name: "Interviewer speaks" }).uncheck();
