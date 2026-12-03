@@ -240,7 +240,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Letter informed by the sent letters | Not started (A4) | AI | private corpus, not in the repo |
 | DOCX / PDF export | Shipped 2026-11-11 | Rules | `lib/export/*`, `/api/export/<id>`, bucket `cv-exports` (0006) |
 | CV corpus sync from findparagjob | Script only; live not reseeded (A9) | Rules | `npm run data:sync`, `seed:build`, `db:seed` |
-| CV / LinkedIn upload at onboarding | Built, not wired (U2) | AI | `lib/onboarding/skeleton.ts`, `intake-guard.ts` |
+| CV / LinkedIn upload at onboarding | Pasted CV text shipped 2026-12-03 (`cv-intake.ts`); file upload and LinkedIn merge not wired (U2) | AI | `lib/onboarding/skeleton.ts`, `intake-guard.ts` |
 | Bank readiness + nudges | Shipped | Rules | `lib/onboarding/{readiness,nudges}.ts` on `/app/bank` |
 
 ### Interview prep

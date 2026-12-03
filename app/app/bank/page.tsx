@@ -10,6 +10,7 @@ import { monogram, toneFor } from "@/lib/pipeline-display";
 import { listStories } from "@/lib/repos/stories";
 import { AddPoint, OpenOnHash, PointRow } from "./point";
 import { Stories } from "./story";
+import { CvIntake } from "./cv-intake";
 import ui from "../ui.module.css";
 import s from "./bank.module.css";
 
@@ -122,6 +123,8 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ o
           )}
         </section>
       )}
+
+      {!onlyGaps && <CvIntake empty={projects.length === 0} />}
 
       {onlyGaps && <p className={s.filterNote}>Showing only points without a number.</p>}
 

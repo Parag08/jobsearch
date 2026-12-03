@@ -23,10 +23,13 @@ export const CANNED_TASKS = [
   "full-debrief",
   "role-play",
   "first-message",
+  "cv-intake",
 ] as const;
 export type CannedTask = (typeof CANNED_TASKS)[number];
 
 export interface CannedContext {
+  /** cv-intake: the pasted CV, split by rules (no model in the demo). */
+  cvText?: string;
   /** case-turn: how many turns so far, to vary the line. */
   turn?: number;
   /** case-debrief: the case's question ids, one note each. */
@@ -110,8 +113,27 @@ function cannedRolePlay(ctx: CannedContext): string {
 
 const score = (base: number, bump: number) => Math.max(1, Math.min(5, base + bump));
 
+/** A rules-only read for the demo: a line with a comma or " at " and a year opens a role; bulleted lines under it are its points. */
+function cannedCvIntake(cv: string): string {
+  const roles: { org: string; title: string; dates: string | null; points: string[] }[] = [];
+  for (const raw of cv.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const bullet = /^[-•*·]\s*(.+)$/.exec(line);
+    if (bullet) {
+      roles[roles.length - 1]?.points.push(bullet[1]!.trim());
+      continue;
+    }
+    const head = /^(.+?)(?:,| at )\s*(.+?)\s+((?:19|20)\d{2}.*)$/.exec(line);
+    if (head) roles.push({ title: head[1]!.trim(), org: head[2]!.trim(), dates: head[3]!.trim(), points: [] });
+  }
+  return JSON.stringify({ roles });
+}
+
 export function cannedText(task: CannedTask, ctx: CannedContext): string {
   switch (task) {
+    case "cv-intake":
+      return cannedCvIntake(ctx.cvText ?? "");
     case "first-message":
       return "Hello, I came across your work and would value your view. I am exploring product roles and noticed we share some background. Would you have a few minutes for a short call in the coming weeks? Thank you for considering it.";
     case "cover-letter":
