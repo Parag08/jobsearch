@@ -121,3 +121,11 @@ from outside would be silently replaced, and could list things no record backs.
 - Nothing in the app writes story text.
 - Competencies and numbers are only read back out of the words.
 - A number the agent lists must be in the story's own text.
+
+## Connecting by sign-in (OAuth)
+
+Clients that support MCP authorization need no key: give them the endpoint address and they find the
+rest from the 401 (`/.well-known/oauth-protected-resource`, then `/.well-known/oauth-authorization-server`).
+Public clients only: dynamic registration, authorization code with S256 PKCE, no client secret, no refresh
+token. The user picks "read" or "read and make changes" on the consent screen. The token that comes back is
+an ordinary assistant key, listed and revocable in Settings > Assistant, valid for 90 days.
