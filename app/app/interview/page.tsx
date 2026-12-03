@@ -82,8 +82,10 @@ export default async function Interview({ searchParams }: { searchParams: Promis
     return { id: q.id, text: q.text, ...(applicationIds ? { applicationIds } : {}) };
   });
   // Practice chosen by score (I3): only questions that can still be opened here.
-  const weak = weakestArea(attempts.filter((a) => allQuestions.some((q) => q.id === a.questionId)));
-  const weakQuestions = weak ? weak.questionIds.flatMap((id) => { const q = allQuestions.find((x) => x.id === id); return q ? [q] : []; }) : [];
+  // `company`, not activeCompanyQuestions: a shared template with two open jobs at one company is not listed here.
+  const openable = [...questionBank.questions, ...company, ...custom];
+  const weak = weakestArea(attempts.filter((a) => openable.some((q) => q.id === a.questionId)));
+  const weakQuestions = weak ? weak.questionIds.flatMap((id) => { const q = openable.find((x) => x.id === id); return q ? [q] : []; }) : [];
   return <PreparationWorkspace><div className={styles.workspace}>
     <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={launchQuestions} paused={paused} unscoped={unscoped} />
     {weak && (!params.tab || params.tab === "behavioural") && !params.q && (
