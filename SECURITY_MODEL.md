@@ -34,7 +34,7 @@ Next.js 15 App Router on Vercel (`sin1`) + Supabase (Postgres, Auth, RLS, Storag
 
 ## Assets
 1. Server secrets: `SUPABASE_SECRET_KEY`, `SUPABASE_DB_URL`, `AI_GATEWAY_API_KEY`/provider keys, `ELEVENLABS_*`.
-2. Hand-typed, non-regenerable data: `interview_answers`, `interview_attempts`, `case_sessions`, `interview_full_sessions`, model answers **(owner: cannot be regenerated)**.
+2. Hand-typed, non-regenerable data: `interview_answers`, `interview_attempts`, `case_sessions`, `interview_full_sessions`, `application_outcomes` (0030), model answers **(owner: cannot be regenerated)**.
 3. Personal data: profile, CV corpus, applications, exported CVs, `contacts`/`interactions` (third-party PII), agent tokens.
 4. Shared `companies` directory (select-only for users).
 5. LLM/TTS quota **(owner: capped / free tier — low impact)**.

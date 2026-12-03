@@ -255,3 +255,9 @@ span.stepBtn { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .stepBtn { transition: none; }
 }
+
+/* ---- outcome (closed applications) ---- */
+.outcome { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.outcome textarea { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.5; }
+.outcomeFoot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.outcomeFoot p { margin: 0 auto 0 0; }

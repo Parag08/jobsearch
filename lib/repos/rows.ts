@@ -334,6 +334,7 @@ export interface RowMap {
   interviewer_ratings: InterviewerRatingRow;
   application_stage_events: ApplicationStageEventRow;
   agent_activity: AgentActivityRow;
+  application_outcomes: ApplicationOutcomeRow;
   ai_calls: AiCallRow;
   interview_mock_sessions: InterviewMockSessionRow;
 }
@@ -408,6 +409,16 @@ export interface InterviewRolePlayRow {
   based_on: string;
   model: string | null;
   created_at?: string;
+  updated_at?: string;
+}
+
+/** What happened to a closed application (migration 0030); one per application. */
+export interface ApplicationOutcomeRow {
+  application_id: string;
+  user_id: string;
+  reached_stage: Stage | null;
+  closed_by: "me" | "them" | "nobody";
+  notes: string;
   updated_at?: string;
 }
 
