@@ -82,7 +82,8 @@ export async function POST(request: Request): Promise<Response> {
       llm,
       customQuestionMaxChars: customQuestionMaxCharsFromEnv(env),
       env,
-      recordActivity: (e) => logAgentActivity(db, userId, { ...e, at: nowIso }),
+      // Stamped when the call finished, not when the request arrived, so a batch keeps its order.
+      recordActivity: (e) => logAgentActivity(db, userId, { ...e, at: new Date().toISOString() }),
     });
     if (reply === null) return new Response(null, { status: 202 });
     return NextResponse.json(reply, { status: stateless && !Array.isArray(reply) ? statelessStatus(reply) : 200 });

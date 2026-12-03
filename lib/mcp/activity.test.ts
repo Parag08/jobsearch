@@ -18,6 +18,10 @@ describe("agent activity", () => {
     expect(activityTarget({ externalRef: "cognition-de", body: "Dear team" })).toBe("cognition-de");
     expect(activityTarget({ body: "Dear team", text: "secret" })).toBeNull();
     expect(activityTarget({ id: 42 })).toBeNull();
+    expect(activityTarget({ id: "app-1", externalRef: "cognition-de" })).toBe("app-1");
+    expect(activityTarget({ name: "Ray Tan", company: "Cognition" })).toBe("Ray Tan");
+    expect(activityTarget({ companyId: "c-1", facts: [{ url: "https://x" }] })).toBe("c-1");
+    expect(activityTarget({ externalRefs: ["q-1", "q-2"] })).toBe("q-1, q-2");
     expect(activityTarget("x")).toBeNull();
     expect(activityLabel("save_cover_letter")).toBe("Save cover letter");
   });
@@ -34,6 +38,13 @@ describe("agent activity", () => {
       ["upsert_contact", "li:ray", true],
     ]);
     expect(await listAgentActivity(db, "user-2")).toEqual([]);
+  });
+
+  it("lists newest first, in the order a batch ran", async () => {
+    const db = new FakeDb();
+    await logAgentActivity(db, "user-1", { tool: "first", target: null, ok: true, at: "2026-12-03T02:00:00.001Z" });
+    await logAgentActivity(db, "user-1", { tool: "second", target: null, ok: true, at: "2026-12-03T02:00:00.002Z" });
+    expect((await listAgentActivity(db, "user-1", 1)).map((e) => e.tool)).toEqual(["second"]);
   });
 
   it("does not record reads, or writes a read-only key was refused", async () => {
