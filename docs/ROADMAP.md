@@ -4,7 +4,7 @@ What to build next, and why. Written for Parag and for any Claude session decidi
 The system design behind it - today, its weak points, and the target - is `docs/ARCHITECTURE.md`
 (3D view: `/architecture`).
 
-Last reviewed: 2026-11-16.
+Last reviewed: 2026-11-16 (agent access rows updated 2026-12-03).
 
 ## 0. How to use and maintain this file
 
@@ -60,7 +60,7 @@ One record (bullet bank, stories, applications) feeds every stage; Improve write
 | Interview prep | Strongest stage: behavioural mock, cases, delivery scoring, per-application prep | Stories cannot be captured in the app (I1) |
 | Improve | Close with a reason, nothing else | No outcome record to learn from (V1) |
 | Offer | Nothing | Waits for the framework or an offer (O1) |
-| Agent access | MCP server, 10 tools, findparagjob syncing | Pushed roles are read five per click (P2) |
+| Agent access | MCP server with tools for pipeline, sourcing, network, applying and interview prep, 5 skills (docs/MCP.md), findparagjob syncing | Pushed roles are read five per click (P2) |
 | Platform | 100 test files, CI, migrations, demo mode | No backups, no observability, verified on demo data only (P5, P3, Q1) |
 
 Numbers worth tracking each review: test files 100 (840 tests); tables 20; migrations 0010; MCP tools 10;
@@ -162,7 +162,7 @@ Ranked. H0 first because the rest builds on data that must be right.
     `/app/usage` over `token_ledger` with the budget from `lib/token-meter.ts`.
 24. **A4 - Cover letter learns from the sent letters** (M). The private corpus, kept in a per-user
     bucket, never in the repo.
-25. **G1 - More MCP tools** (S each). `tailor_cv`, `export_cv`, `daily_brief`, `draft_story`. Each
+25. **G1 - More MCP tools** (S each). `tailor_cv` and `get_brief` shipped (2026-12-03, 2026-11-20); left: `export_cv` as a file, `draft_story`. Each
     goes through the same service the page uses.
 26. **Q4 - Test that every MCP tool filters on the user** (S). A FakeDb with two users; each tool
     called as user A must never return user B's rows.

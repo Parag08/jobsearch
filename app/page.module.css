@@ -293,6 +293,58 @@
   gap: 4px;
 }
 
+/* ---- assistant pairing ---- */
+
+.pair {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pair h2 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+
+.pairLede {
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+
+.pairList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pairList li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.pairList h3 {
+  font-size: 1rem;
+}
+
+.pairList p {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 720px) {
+  .pairList {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---- honesty ---- */
 
 .honesty {

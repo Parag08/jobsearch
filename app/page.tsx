@@ -43,8 +43,15 @@ const STEPS = [
   },
 ];
 
+// What a connected assistant does today (docs/MCP.md). Keep each line true to a shipped tool.
+const PAIRING = [
+  { title: "It reads your search", body: "Pipeline, contacts, CV points and interview answers, so you never paste context." },
+  { title: "It does the work with you", body: "Builds the CV, writes the letter, prepares your interview round and logs what happened." },
+  { title: "You stay in charge", body: "Your key, read-only if you prefer. Nothing final is recorded without your yes." },
+];
+
 const COMING = [
-  "Networking: reach the people in the office you want, even before a role is posted",
+  "Find the people in the office you want and draft the first message",
   "Improvement pointers after a rejection, so the next round starts sharper",
   "Offer comparison and a salary negotiation framework",
 ];
@@ -105,7 +112,8 @@ export default function Home() {
             <h1>A CV that only says what you can prove.</h1>
             <p className={styles.lede}>
               JobSearch finds roles at the companies you choose, builds each CV from your own
-              experience, shows you the gaps honestly, and rehearses you for the interview.
+              experience, shows you the gaps honestly, and rehearses you for the interview. Pair it
+              with your own AI assistant and the two work your search together.
             </p>
             <div className={styles.ctas}>
               {live ? (
@@ -141,6 +149,21 @@ export default function Home() {
             </Reveal>
           ))}
         </ol>
+
+        <Reveal as="section" className={styles.pair}>
+          <h2>Pairs with your own AI assistant</h2>
+          <p className={styles.pairLede}>
+            Connect Claude, Cursor, Codex or a local model. JobSearch keeps the record; your assistant works on it.
+          </p>
+          <ul className={styles.pairList}>
+            {PAIRING.map((p) => (
+              <li key={p.title}>
+                <h3>{p.title}</h3>
+                <p>{p.body}</p>
+              </li>
+            ))}
+          </ul>
+        </Reveal>
 
         <Reveal as="section" className={styles.honesty}>
           <h2>Nothing on your CV that you cannot back</h2>
