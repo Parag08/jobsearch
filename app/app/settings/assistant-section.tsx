@@ -48,6 +48,7 @@ export async function AssistantSection(w: Workspace) {
           </li>)}
         </ul> : <p className={styles.help}>Changes your assistant makes will show here.</p>}
       </section>}
+      {w.mode === "live" && <p className={styles.help}>Using Claude, ChatGPT or another assistant that connects by sign-in? Add <code>{endpoint}</code> as a connector there and sign in when asked. No key needed.</p>}
       <details className={`${styles.panel} ${styles.assistantDetails}`}>
         <summary>Technical details</summary>
         <div className={styles.groupNote}>

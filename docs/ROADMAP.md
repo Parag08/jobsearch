@@ -181,7 +181,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 31. **S5 - Broad sourcing through aggregators** (M), **S6 - role capture bookmarklet** (S-M),
     **S7 - more board kinds** (S each: Workday, Workable, Teamtailor), **S8 - a page for the
     sector graph** (S).
-32. **G2 - OAuth for remote MCP** (M). So Claude and other hosted clients can connect without a pasted token.
+32. **G2 - OAuth for remote MCP** (M). *Built 2026-12-03 (migration 0029, `lib/oauth/`), not yet tried with a real hosted client.* So Claude and other hosted clients can connect without a pasted token.
 33. **Q2 - End-to-end smoke test** (M). One browser run through sign-in, paste, tailor, export on a
     staging project. *Deps:* P7.
 34. **X3 - theme per account** (S), **X5 - measures page** (S-M), **I4 - more cases** (S each),
