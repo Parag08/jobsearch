@@ -1,6 +1,7 @@
 import { ZodError } from "zod";
 import type { LlmProvider } from "../adapters/llm";
 import { SKILLS_EXTENSION, skillAt, skillResources, skills } from "./skills";
+import { activityTarget } from "./activity";
 import { TOOLS, type Tool, type ToolContext } from "./tools";
 
 /** Messages one request may batch. A real client sends one at a time; this stops one POST fanning out. */
@@ -165,10 +166,16 @@ export async function handleMessage(
       if (!allowed.includes(tool)) {
         return complete({ content: [{ type: "text", text: `${tool.name} changes data; this token is read-only.` }], isError: true });
       }
+      const record = async (isOk: boolean) => {
+        if (tool.annotations.readOnlyHint || !ctx.recordActivity) return;
+        await ctx.recordActivity({ tool: tool.name, target: activityTarget(params.arguments), ok: isOk }).catch(() => undefined);
+      };
       try {
         const result = await tool.run(ctx, params.arguments ?? {});
+        await record(true);
         return complete({ content: [{ type: "text", text: JSON.stringify(result) }], isError: false });
       } catch (e) {
+        await record(false);
         // A failed tool is a result the model can read and correct, not a protocol error.
         return complete({ content: [{ type: "text", text: errorText(e) }], isError: true });
       }

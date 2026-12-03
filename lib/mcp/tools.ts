@@ -44,6 +44,26 @@ import {
 } from "../services/agent-prep";
 import { DEFAULT_COMPETENCIES } from "../stories/types";
 import { SOURCING_TOOLS } from "./sourcing-tools";
+import {
+  addPointForAgent,
+  AddPointSchema,
+  APPLY_LIMITS,
+  ApplicationRefSchema,
+  getApplicationCvForAgent,
+  getCoverLetterForAgent,
+  GetCoverLetterSchema,
+  getTargetsForAgent,
+  removePointForAgent,
+  RemovePointSchema,
+  saveCoverLetterForAgent,
+  SaveCoverLetterSchema,
+  setTargetsForAgent,
+  SetTargetsSchema,
+  tailorCvForAgent,
+  updatePointForAgent,
+  UpdatePointSchema,
+} from "../services/agent-apply";
+import { letterBankFor } from "../cover-letter/bank";
 
 /** Who is calling and when - resolved from the bearer token by the route, never from tool input. */
 export interface ToolContext {
@@ -56,6 +76,10 @@ export interface ToolContext {
   scope: TokenScope;
   /** INTERVIEW_CUSTOM_QUESTION_MAX_CHARS; unset = custom questions are off, as in the app. */
   customQuestionMaxChars?: number;
+  /** The user's settings over the deployment's (envFor); the CV tools read their page and selection limits from it. */
+  env?: Record<string, string | undefined>;
+  /** Called after every tool call that is not read-only (the activity log); a failure here never fails the call. */
+  recordActivity?: (entry: { tool: string; target: string | null; ok: boolean }) => Promise<void>;
 }
 
 /** MCP tool annotations: hints a client uses to decide when to ask the user before a call. */
@@ -282,6 +306,149 @@ const roleQuestionProps = {
   ),
   rolePlay: rolePlayLinesProp,
 } as const;
+
+const confirmProp = { type: "boolean", description: "true only after the user agreed to this exact change" } as const;
+const pointProps = {
+  text: { type: "string", maxLength: APPLY_LIMITS.point, description: "The CV line, in the user's own facts" },
+  strength: { type: "integer", minimum: 1, maximum: 5 },
+  roleFamily: { type: "string", maxLength: APPLY_LIMITS.skill },
+  skills: { type: "array", items: { type: "string", maxLength: APPLY_LIMITS.skill }, maxItems: 20 },
+  variants: {
+    type: "array",
+    maxItems: 8,
+    items: { type: "object", properties: { label: str, text: { type: "string", maxLength: APPLY_LIMITS.variant } }, required: ["label", "text"], additionalProperties: false },
+    description: "Other wordings of the same fact; a list given replaces the stored one",
+  },
+} as const;
+const targetsProp = { type: "array", items: { type: "string", maxLength: APPLY_LIMITS.target }, maxItems: APPLY_LIMITS.targets } as const;
+/** The agent path is always a signed-up user's workspace, never the demo. */
+const letterBank = () => letterBankFor({ mode: "live" });
+
+const APPLY_TOOLS: Tool[] = [
+  {
+    name: "get_application_cv",
+    annotations: READ_ONLY,
+    description:
+      "The CV built for one application: its summary line and each line with the bank point behind it, the requirements the bank cannot evidence (gaps), whether it was sent (then frozen), and the app path to download it. cv is null until tailor_cv has run. Give id or externalRef.",
+    inputSchema: { type: "object", properties: refProps, additionalProperties: false },
+    async run({ db, userId }, args) {
+      return getApplicationCvForAgent({ db }, userId, ApplicationRefSchema.parse(args));
+    },
+  },
+  {
+    name: "tailor_cv",
+    annotations: DESTRUCTIVE,
+    description:
+      "Build (or rebuild) the CV for one application from the user's bank, by rules, with no model call: the same as Build CV on the application page. Lines come only from the bank, so nothing unevidenced is added; to change a line, change the bank point. Needs the posting to have been read (upsert_application with jdRaw). Refused once the application was sent. Returns the CV and what was added to or removed from the master.",
+    inputSchema: { type: "object", properties: refProps, additionalProperties: false },
+    async run({ db, userId, nowIso, env }, args) {
+      return tailorCvForAgent({ db, env: env ?? {} }, userId, ApplicationRefSchema.parse(args), nowIso.slice(0, 10));
+    },
+  },
+  {
+    name: "get_cover_letter",
+    annotations: READ_ONLY,
+    description:
+      "The cover letter stored for one application (text, voice-check issues, who wrote it). Give firmDetail - one specific thing about the firm from the user's own research, never invented - to also get the brief to write the body from: the structure, voice and honesty rules, the CV lines, the honest gaps and the people spoken with. Write the body from that brief, then save_cover_letter.",
+    inputSchema: {
+      type: "object",
+      properties: { ...refProps, firmDetail: { type: "string", maxLength: APPLY_LIMITS.firmDetail } },
+      additionalProperties: false,
+    },
+    async run({ db, userId }, args) {
+      return getCoverLetterForAgent({ db, bank: letterBank() }, userId, GetCoverLetterSchema.parse(args));
+    },
+  },
+  {
+    name: "save_cover_letter",
+    annotations: DESTRUCTIVE,
+    description:
+      "Store the cover letter body you wrote from get_cover_letter's brief: three paragraphs separated by blank lines, no salutation or sign-off. It is checked like the app's own (contractions, banned words, numbers not in the firm detail, length) and the issues come back: fix them and resend. A letter the user edited or the app drafted is kept unless force and confirmedByUser are both true. Refused once the application was sent.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...refProps,
+        body: { type: "string", maxLength: APPLY_LIMITS.body },
+        firmDetail: { type: "string", maxLength: APPLY_LIMITS.firmDetail, description: "The firm detail the letter is built on, from the user" },
+        recipient: { type: "string", maxLength: APPLY_LIMITS.name, description: "A named individual, when known" },
+        teamName: { type: "string", maxLength: APPLY_LIMITS.name },
+        force: { type: "boolean" },
+        confirmedByUser: confirmProp,
+      },
+      required: ["body", "firmDetail"],
+      additionalProperties: false,
+    },
+    async run({ db, userId, nowIso }, args) {
+      return saveCoverLetterForAgent({ db, bank: letterBank() }, userId, SaveCoverLetterSchema.parse(args), nowIso.slice(0, 10));
+    },
+  },
+  {
+    name: "add_cv_point",
+    annotations: DESTRUCTIVE,
+    description:
+      "Add a point to the user's bank under one project (projectId from list_projects). A CV point is a claim: every fact, tool, firm and number in it must come from the user, and confirmedByUser must be true after they approved the wording. It can then appear on any CV built from now on.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: str, ...pointProps, confirmedByUser: confirmProp },
+      required: ["projectId", "text", "confirmedByUser"],
+      additionalProperties: false,
+    },
+    async run({ db, userId }, args) {
+      return addPointForAgent({ db }, userId, AddPointSchema.parse(args));
+    },
+  },
+  {
+    name: "update_cv_point",
+    annotations: DESTRUCTIVE,
+    description:
+      "Change a bank point (bulletId from list_projects): its text, strength, role family, skills or variants. Fields left out stay as they are. Every unsent CV that uses the point follows the change; sent ones keep what was sent. Same rule as add_cv_point: the user's facts only, confirmedByUser true.",
+    inputSchema: {
+      type: "object",
+      properties: { bulletId: str, ...pointProps, confirmedByUser: confirmProp },
+      required: ["bulletId", "confirmedByUser"],
+      additionalProperties: false,
+    },
+    async run({ db, userId }, args) {
+      return updatePointForAgent({ db }, userId, UpdatePointSchema.parse(args));
+    },
+  },
+  {
+    name: "remove_cv_point",
+    annotations: DESTRUCTIVE,
+    description: "Delete a bank point. Unsent CVs lose the line; sent ones keep it. confirmedByUser must be true.",
+    inputSchema: {
+      type: "object",
+      properties: { bulletId: str, confirmedByUser: confirmProp },
+      required: ["bulletId", "confirmedByUser"],
+      additionalProperties: false,
+    },
+    async run({ db, userId }, args) {
+      return removePointForAgent({ db }, userId, RemovePointSchema.parse(args));
+    },
+  },
+  {
+    name: "get_job_targets",
+    annotations: READ_ONLY,
+    description: "The cities and job-title phrases daily sourcing keeps, and the title phrases it rules out.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    async run({ db, userId }) {
+      return getTargetsForAgent({ db }, userId);
+    },
+  },
+  {
+    name: "set_job_targets",
+    annotations: DESTRUCTIVE,
+    description: "Set what the user is looking for: geos (cities), titles (phrases a role title must contain) and excludedTitles. Each list given replaces the stored one; lists left out stay. Ask the user before changing them.",
+    inputSchema: {
+      type: "object",
+      properties: { geos: targetsProp, titles: targetsProp, excludedTitles: targetsProp },
+      additionalProperties: false,
+    },
+    async run({ db, userId }, args) {
+      return setTargetsForAgent({ db }, userId, SetTargetsSchema.parse(args));
+    },
+  },
+];
 
 export const TOOLS: Tool[] = [
   ...SOURCING_TOOLS,
@@ -778,4 +945,5 @@ export const TOOLS: Tool[] = [
       return getBriefForAgent({ db }, userId, date ?? today, today);
     },
   },
+  ...APPLY_TOOLS,
 ];

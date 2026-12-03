@@ -141,3 +141,10 @@
 @media (prefers-reduced-motion: reduce) {
   .person:target { animation: none; }
 }
+
+.draft { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.draftForm { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.draftForm .field { flex: 1 1 240px; }
+.draftText { width: 100%; margin-top: 10px; resize: vertical; line-height: 1.5; }
+.draftError { margin: 8px 0 0; color: var(--danger); font-size: 0.85rem; }
+.draftIssue { margin: 6px 0 0; color: var(--stale-text); font-size: 0.85rem; }

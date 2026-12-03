@@ -2,6 +2,44 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-03 - Outcome notes (V1) and weakest-area practice (I3)
+
+**V1.** A closed application's page now has "Stage it reached", "Who ended it" and notes (2000 chars), saved exactly as typed in `application_outcomes` (migration 0030, one row per application, own-rows RLS that also checks the application is yours). Rules in `lib/outcomes/outcome.ts`; the stage defaults from the stage history (`reachedFromEvents`, unknown for a backfilled close) and who ended it from the closing reason. Repo `lib/repos/outcomes.ts`, action `saveOutcome`, form `app/app/applications/[id]/outcome-form.tsx`. **I3.** `lib/interview/weakest.ts#weakestArea`: over the latest attempt at each of the last 20 questions (needs 3), the lowest average score dimension and the three questions lowest on it; shown above the tabs on Interview as "Work on <dimension> next" with links. Rules only, no model call. **Not done: the sourcing-kit application view has no outcome form; nothing reads outcomes yet (V2, pattern across outcomes); no MCP tool for outcomes; case scores (`case_sessions`) are not in the weakest-area sum; migration 0030 ran only against a local Postgres 16 with stub tables, not the live project (0029 belongs to the OAuth PR #104).**
+
+## 2026-12-03 - OAuth sign-in for the MCP endpoint (G2)
+
+A hosted assistant can now connect without a pasted key. `/api/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`; `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` describe the flow; `POST /api/oauth/register` (public clients only, 30 an hour for everyone together), `/oauth/authorize` (consent: read, or read and change; never redirects to an unregistered address; cannot be framed), `POST /api/oauth/token` (authorization code + S256 PKCE). The access token is an ordinary `api_tokens` row named "<client> (signed in)", 90 days, so scope, rate limit, revoke and the activity log are unchanged. Migration 0029: `oauth_clients`, `oauth_codes`, and three security-definer functions that do every write (`lib/db/oauth.ts` uses the publishable key only; the verifier is hashed in SQL). Pure rules in `lib/oauth/protocol.ts`. The SQL was run against a local Postgres 16 (wrong verifier, wrong redirect, replay, expiry, grants, the cap). **Not done: the flow has never run against the live project or a real client (Claude.ai, ChatGPT); no refresh tokens (the client signs in again after 90 days); a reused code does not revoke the token it made; registered clients are never pruned.**
+
+## 2026-12-03 - Nightly backup and an AI usage section (P5 first half, P3 usage half)
+
+`backup.yml` (19:41 UTC nightly, and by hand) runs `npm run backup` (`scripts/backup.ts`): every `public` table except `sourced_jobs`, `ai_calls`, `schema_migrations`, `api_tokens` (`lib/backup/plan.ts`) as one gzipped JSON file in the private `backups` storage bucket, newest 14 kept. Needs repo secrets `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`; the last two are still missing, so it fails until they are added. **Never run yet against a real project, and no restore has been rehearsed** (docs/BACKUP.md has the steps; P5 is not done until one is). Settings > AI usage (`usage-section.tsx`, `lib/usage/summary.ts`) totals `token_ledger` for the last 30 days by job and by model; no budget, no error tracking.
+
+## 2026-12-03 - Start from a CV, add a job by hand, setup checklist (U2, first slice)
+
+Experience has "Start from your CV" (`app/app/bank/cv-intake.tsx`): paste the CV text, one small-tier call (`aiWrite` task `cv-intake`, canned in the demo by a rules-only splitter) returns roles and points, and `lib/onboarding/cv-intake.ts#parseCvIntake` keeps only orgs, titles, dates and points that are in the pasted text word for word. The user ticks what to add (`saveCvRolesAction`); roles already in the bank (same org and title) are skipped; points get `roleFamily: "general"` and capped strength when they lack a number. The CV text is never stored. "Or add one job by hand" (`addRoleAction`) is the first way to create a role in the app without an agent or the corpus sync. Overview > Progress shows a "Set up" checklist (`lib/home/setup.ts#setupChecklist`, rules only) until all six steps are done. Not done: PDF/LinkedIn file upload (no text extractor in the repo), `mergeSkeletons` for two sources, the target questionnaire, the gap interview, deleting or renaming a role in the app.
+
+## 2026-12-03 - First-message draft on Network (N2)
+
+A person with no logged conversation shows "First message: what do you want to ask?" on Network (`app/app/network/draft-message.tsx`, `draftFirstMessageAction`). One premium call through `aiWrite` task `first-message` (canned in the demo), prompt from `lib/networking/first-message.ts#buildFirstMessagePrompt`: contact, shared ground, names of related roles and the user's one ask, never CV points. `checkFirstMessage` (rules, reusing the letter's `BANNED` and `NUMBER`) flags hype words, numbers the user did not give and length. The draft is editable and copyable; nothing is sent or saved, and the conversation is still logged by hand. Tokens logged as estimates under module `first-message`. Next: follow-up drafts that use the last exchange; an MCP tool so the agent can draft instead.
+
+## 2026-12-03 - Agent activity log
+
+Every MCP tool call that is not read-only is recorded in `agent_activity` (migration 0028, mirrored in schema.sql): tool, the record it named (`lib/mcp/activity.ts#activityTarget` reads only reference keys, never content) and ok/failed. `handleMessage` calls `ctx.recordActivity` (set in `/api/mcp`); a logging failure never fails the call. Shown under Settings > Assistant > Recent activity (last 30, live mode only). Not built: undo, and which key made the change (the workspace does not carry the token id). db.yml applies 0028 on merge. Next: morning brief on the dashboard + in-app story capture.
+
+## 2026-12-03 - Agent pairing on the landing page, more client setup
+
+Landing page has a "Pairs with your own AI assistant" section (`PAIRING` in `app/page.tsx`; each line must match a shipped tool) and the lede mentions it; the h1 is unchanged. Process map no longer marks role retirement and the cover letter as coming. Settings > Assistant setup now lists Claude Code, Cursor, VS Code, Codex CLI and a `mcp-remote` bridge for Claude Desktop and local-model apps (`lib/agent/client-setup.ts`, tested). README migration policy and ROADMAP agent rows corrected. Next in the series: agent activity log.
+
+## 2026-12-03 - Morning brief on Overview, story capture on Experience
+
+Roadmap X1 and I1. Overview > Progress lists today's brief (`composeBrief`, not saved; first 8 items; `BriefItem.page` + `briefHref` link each to Network, Pipeline or Today). Experience: each role has "Add a story" (`app/app/bank/story.tsx`, `lib/stories/form.ts#parseStoryForm`, `saveStoryAction`/`deleteStoryAction`), saved as typed with `source: "user"`; stories are listed per role and can be deleted, not edited. The brief panel was not seen in a browser: the local demo has nothing due. Next: first-message draft on Network (N2).
+
+## 2026-12-03 - Applying over MCP
+
+First of a series closing the agent-pairing gaps (order: applying tools, landing + client setup, activity log, morning brief + story capture, first message, CV upload onboarding, backups + usage, OAuth, outcomes). An agent can now build the CV, write and store the cover letter, edit bank points and set sourcing targets: nine tools in `lib/mcp/tools.ts` (`APPLY_TOOLS`), service `lib/services/agent-apply.ts`, tests `lib/mcp/apply-tools.test.ts`, skills `prepare-application` and `capture-cv-point`, docs/MCP.md "Applying". No migration, no new model call (the agent writes the letter from the app's brief).
+
+Not done: export over MCP returns the app download path, not the file (needs a signed link). Daily sourcing still fails until `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are repository secrets.
+
 ## 2026-12-02 - Interview interim dictation
 
 In direct full and single-question rooms, Pause & leave wrote the visible answer, then speech teardown cleared interim words before the room's exit flush overwrote the saved draft. Both rooms now retain the exact saved text in the in-memory draft before stopping recognition. The browser regression checks that finalized and interim dictation both survive Resume on desktop and touch phone. This is separate from #88's navigation fix.

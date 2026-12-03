@@ -4,7 +4,7 @@ What to build next, and why. Written for Parag and for any Claude session decidi
 The system design behind it - today, its weak points, and the target - is `docs/ARCHITECTURE.md`
 (3D view: `/architecture`).
 
-Last reviewed: 2026-11-16.
+Last reviewed: 2026-11-16 (agent access rows updated 2026-12-03).
 
 ## 0. How to use and maintain this file
 
@@ -55,12 +55,12 @@ One record (bullet bank, stories, applications) feeds every stage; Improve write
 | Stage | State | The gap that matters most |
 |---|---|---|
 | Sourcing | Works; **the daily run is failing** | Missing repo secrets (S1) |
-| Networking | Network tab: add people, log conversations, follow-ups (N1, 2026-11-20) | No first-message draft yet (N2) |
+| Networking | Network tab: add people, log conversations, follow-ups (N1, 2026-11-20) | First-message draft shipped (N2, 2026-12-03); no follow-up drafts |
 | Applying | Works end to end: read, tailor, letter, export | Output is 7 of 12 against a hand-made CV; no honest rewording yet (A1, A2) |
 | Interview prep | Strongest stage: behavioural mock, cases, delivery scoring, per-application prep | Stories cannot be captured in the app (I1) |
 | Improve | Close with a reason, nothing else | No outcome record to learn from (V1) |
 | Offer | Nothing | Waits for the framework or an offer (O1) |
-| Agent access | MCP server, 10 tools, findparagjob syncing | Pushed roles are read five per click (P2) |
+| Agent access | MCP server with tools for pipeline, sourcing, network, applying and interview prep, 5 skills (docs/MCP.md), findparagjob syncing | Pushed roles are read five per click (P2) |
 | Platform | 100 test files, CI, migrations, demo mode | No backups, no observability, verified on demo data only (P5, P3, Q1) |
 
 Numbers worth tracking each review: test files 100 (840 tests); tables 20; migrations 0010; MCP tools 10;
@@ -132,7 +132,7 @@ Ranked. H0 first because the rest builds on data that must be right.
    due count on the pipeline links to real rows a user created in the app.
 10. **X1 - Morning brief on `/app`** (S). Surface `/api/brief` (new roles, follow-ups due, stale
     applications) as the first thing on the dashboard. In-app only. *Deps:* S1; better with N1.
-11. **V1 - Record outcomes properly** (S). Stage reached, who closed it, free notes, per application
+11. **V1 - Record outcomes properly** (S). *Shipped 2026-12-03 (migration 0030, `lib/outcomes/`).* Stage reached, who closed it, free notes, per application
     (answers DESIGN section 7 Q7). Everything else in Improve reads this.
 
 ### Next
@@ -154,7 +154,7 @@ Ranked. H0 first because the rest builds on data that must be right.
     variant), then one small-tier call that turns the pattern into three concrete changes. *Deps:* V1
     and about ten closed applications.
 20. **I2 - Link answers to CV bullets** (S). So `numberConsistency` checks spoken numbers against the CV.
-21. **I3 - Drill the weakest dimension** (S). Choose practice from the lowest scores in
+21. **I3 - Drill the weakest dimension** (S). *Shipped 2026-12-03 for behavioural scores (`lib/interview/weakest.ts`); case scores not yet.* Choose practice from the lowest scores in
     `interview_attempts` and `case_sessions`.
 22. **N2 - Draft the first message** (S-M). `buildMessageContext` exists; needs a provider method on the
     premium tier and the voice checks the letters use. *Deps:* N1.
@@ -162,7 +162,7 @@ Ranked. H0 first because the rest builds on data that must be right.
     `/app/usage` over `token_ledger` with the budget from `lib/token-meter.ts`.
 24. **A4 - Cover letter learns from the sent letters** (M). The private corpus, kept in a per-user
     bucket, never in the repo.
-25. **G1 - More MCP tools** (S each). `tailor_cv`, `export_cv`, `daily_brief`, `draft_story`. Each
+25. **G1 - More MCP tools** (S each). `tailor_cv` and `get_brief` shipped (2026-12-03, 2026-11-20); left: `export_cv` as a file, `draft_story`. Each
     goes through the same service the page uses.
 26. **Q4 - Test that every MCP tool filters on the user** (S). A FakeDb with two users; each tool
     called as user A must never return user B's rows.
@@ -181,7 +181,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 31. **S5 - Broad sourcing through aggregators** (M), **S6 - role capture bookmarklet** (S-M),
     **S7 - more board kinds** (S each: Workday, Workable, Teamtailor), **S8 - a page for the
     sector graph** (S).
-32. **G2 - OAuth for remote MCP** (M). So Claude and other hosted clients can connect without a pasted token.
+32. **G2 - OAuth for remote MCP** (M). *Built 2026-12-03 (migration 0029, `lib/oauth/`), not yet tried with a real hosted client.* So Claude and other hosted clients can connect without a pasted token.
 33. **Q2 - End-to-end smoke test** (M). One browser run through sign-in, paste, tailor, export on a
     staging project. *Deps:* P7.
 34. **X3 - theme per account** (S), **X5 - measures page** (S-M), **I4 - more cases** (S each),
@@ -218,7 +218,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Network tab: add by name or pasted LinkedIn link, warmth, how you know them | Shipped 2026-11-20 (N1) | Rules | `/app/network`, `lib/networking/contacts.ts`, `lib/services/network.ts`, migration 0015 |
 | Log conversations, next follow-up date from warmth | Shipped 2026-11-20 (N1) | Rules | `afterInteraction`, `lib/outreach.ts` `nextFollowupDate` |
 | People you know on each watched company | Shipped 2026-11-20 (N1) | Rules | Watchlist company rows -> `/app/network?company=` |
-| Draft the first message | Built, not wired (N2) | AI | `buildMessageContext`; `draft-outreach` tier, no provider method |
+| Draft the first message | Shipped (N2, 2026-12-03) | AI | `buildMessageContext`; `draft-outreach` tier, no provider method |
 | Find alumni at a watched firm | Not started; contacts are typed or pasted, never fetched | You | decided 2026-11-10 |
 
 ### Applying
@@ -240,7 +240,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Letter informed by the sent letters | Not started (A4) | AI | private corpus, not in the repo |
 | DOCX / PDF export | Shipped 2026-11-11 | Rules | `lib/export/*`, `/api/export/<id>`, bucket `cv-exports` (0006) |
 | CV corpus sync from findparagjob | Script only; live not reseeded (A9) | Rules | `npm run data:sync`, `seed:build`, `db:seed` |
-| CV / LinkedIn upload at onboarding | Built, not wired (U2) | AI | `lib/onboarding/skeleton.ts`, `intake-guard.ts` |
+| CV / LinkedIn upload at onboarding | Pasted CV text shipped 2026-12-03 (`cv-intake.ts`); file upload and LinkedIn merge not wired (U2) | AI | `lib/onboarding/skeleton.ts`, `intake-guard.ts` |
 | Bank readiness + nudges | Shipped | Rules | `lib/onboarding/{readiness,nudges}.ts` on `/app/bank` |
 
 ### Interview prep
@@ -258,7 +258,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Prep for this exact application | Shipped 2026-10-29 | Rules | `lib/stories/{prep,prep-view}.ts` |
 | Capture a STAR story in the app | Not started (I1) | You | `lib/repos/stories.ts` has `draftStory` / `saveStory` |
 | Answers checked against CV numbers | Built, not wired (I2) | Rules | `lib/stories/consistency.ts` |
-| Drill the weakest dimension | Not started (I3) | Rules | data exists in `interview_attempts`, `case_sessions` |
+| Drill the weakest dimension | Shipped 2026-12-03 (behavioural only) | Rules | `lib/interview/weakest.ts` |
 
 ### Improve
 
@@ -266,7 +266,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 |---|---|---|---|
 | Close an application with a reason | Shipped | You | `moveStage` + `ClosedReason` |
 | Gap plan across roles | Shipped 2026-11-14 | AI (premium) | `lib/services/role-plan.ts` |
-| Record the stage reached + notes | Not started (V1) | You | - |
+| Record the stage reached + notes | Shipped 2026-12-03 | You | `lib/outcomes/outcome.ts`, `application_outcomes` |
 | Pattern across outcomes | Not started (V2) | Rules + AI | - |
 | Improvement pointers | Not started (V2) | AI | - |
 
@@ -291,7 +291,7 @@ Ranked. H0 first because the rest builds on data that must be right.
 | Theme saved per account | Not started (X3); per browser today | `lib/theme.ts` |
 | CI: tests, typecheck, build; migrations on push; keepalive | Shipped | `.github/workflows/*` |
 | Architecture as data + 3D page, one diagram per flow | Built 2026-11-16 (local; not yet deployed) | `lib/architecture/graph.ts`, `/architecture` |
-| Backups, observability, limits, queue, cron routes | Not started | P5, P3, P4, P2, P1 |
+| Backups, observability, limits, queue, cron routes | Backup job and AI usage section added 2026-12-03 (no restore rehearsed, no error tracking); rest not started | P5, P3, P4, P2, P1 |
 
 ## 5. Risks and debt
 

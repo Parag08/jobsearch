@@ -5,6 +5,9 @@ import { capReads, handleBody, MAX_READS_PER_REQUEST } from "@/lib/mcp/server";
 import { statelessStatus, usesStatelessHttp, validateStatelessHeaders } from "@/lib/mcp/http";
 import { createLlm, withLedger } from "@/lib/adapters/llm-factory";
 import { customQuestionMaxCharsFromEnv } from "@/lib/interview/custom-questions";
+import { logAgentActivity } from "@/lib/repos/agent-activity";
+import { requestOrigin } from "@/lib/oauth/http";
+import { wwwAuthenticate } from "@/lib/oauth/protocol";
 import { logTokens } from "@/lib/repos/token-ledger";
 import { withAiCallLimit } from "@/lib/services/ai-write";
 
@@ -26,6 +29,8 @@ export async function POST(request: Request): Promise<Response> {
   const nowIso = new Date().toISOString();
   const auth = await getAgentWorkspace(request.headers.get("authorization"), nowIso);
   if (!auth.ok) {
+    // Tells an OAuth-capable client where to sign in (RFC 9728); a pasted key still works.
+    const challenge = wwwAuthenticate(requestOrigin(request.headers));
     switch (auth.reason) {
       case "unconfigured":
         return rpcError(503, -32000, "Agent access is not configured on this deployment.");
@@ -34,9 +39,9 @@ export async function POST(request: Request): Promise<Response> {
           "Retry-After": String(auth.retryAfterSec),
         });
       case "expired":
-        return rpcError(401, -32001, "This token has expired. Create a new one in Settings → Assistant (/app/settings?section=assistant).", { "WWW-Authenticate": "Bearer" });
+        return rpcError(401, -32001, "This token has expired. Create a new one in Settings → Assistant (/app/settings?section=assistant).", { "WWW-Authenticate": challenge });
       default:
-        return rpcError(401, -32001, "Missing or invalid token. Create one in Settings → Assistant (/app/settings?section=assistant).", { "WWW-Authenticate": "Bearer" });
+        return rpcError(401, -32001, "Missing or invalid token. Create one in Settings → Assistant (/app/settings?section=assistant).", { "WWW-Authenticate": challenge });
     }
   }
 
@@ -80,6 +85,9 @@ export async function POST(request: Request): Promise<Response> {
       nowIso,
       llm,
       customQuestionMaxChars: customQuestionMaxCharsFromEnv(env),
+      env,
+      // Stamped when the call finished, not when the request arrived, so a batch keeps its order.
+      recordActivity: (e) => logAgentActivity(db, userId, { ...e, at: new Date().toISOString() }),
     });
     if (reply === null) return new Response(null, { status: 202 });
     return NextResponse.json(reply, { status: stateless && !Array.isArray(reply) ? statelessStatus(reply) : 200 });

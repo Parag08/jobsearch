@@ -42,7 +42,7 @@ The UI is no longer a shell - signed-in surfaces are live under `/app`:
 Auth is Supabase SSR throughout; routing rules live in `lib/auth/`.
 
 ## Database
-The canonical data model is **`supabase/schema.sql`** - a single drop-and-recreate file while the project has no live data. Run it in the Supabase SQL editor to (re)build the schema. See CLAUDE.md for the migration policy.
+The live project changes only through numbered migrations in **`supabase/migrations/`** (`npm run db:migrate`). **`supabase/schema.sql`** is the full snapshot for building a fresh project; it drops every table, so never run it against a project with data. See CLAUDE.md for the migration policy.
 
 ## CV data
 `data/cvbuilder/` holds the CV corpus - profile, the bullet pool with its re-angled variants, the tagging taxonomy, the role-family archetypes and every application built from them. It is the source of truth; edit it there and rebuild:

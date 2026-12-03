@@ -6,6 +6,7 @@ export const SECTIONS = {
   interview: "Interview",
   cv: "CV & evidence",
   assistant: "Assistant",
+  usage: "AI usage",
   advanced: "Advanced",
 } as const;
 

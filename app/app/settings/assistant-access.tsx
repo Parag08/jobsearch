@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { ApiToken } from "@/lib/repos/api-tokens";
 import { DEFAULT_TOKEN_DAYS, isExpired, TOKEN_LIFETIME_DAYS, type TokenScope } from "@/lib/agent/token-options";
+import { clientSetups } from "@/lib/agent/client-setup";
 import { createTokenAction, revokeTokenAction } from "./assistant-actions";
 import { CopyButton } from "./copy-button";
 import { SettingsDialog } from "./dialog";
@@ -99,7 +100,7 @@ export function AssistantAccess({ tokens, endpoint, now }: { tokens: ApiToken[];
     <>
       <section className={styles.assistantCard} id="assistant-access" tabIndex={-1}>
         <h2>{active.length ? "Assistant access" : "Connect your own assistant"}</h2>
-        <p>{active.length ? "Manage the access keys you’ve shared with your assistants." : "Let Claude or another MCP client work with your JobSearch workspace."}</p>
+        <p>{active.length ? "Manage the access keys you’ve shared with your assistants." : "Let Claude, Cursor, Codex or a local model work in your JobSearch workspace."}</p>
         <button type="button" className={ui.btn} data-primary="" onClick={() => {
           setName(""); setScope("read"); setDays(DEFAULT_TOKEN_DAYS); setNotice(""); setDialog("access");
         }}>{active.length ? "Add access key" : "Connect assistant"}</button>
@@ -189,20 +190,21 @@ export function AssistantAccess({ tokens, endpoint, now }: { tokens: ApiToken[];
 }
 
 export function SetupInstructions({ endpoint }: { endpoint: string }) {
-  const [client, setClient] = useState("claude");
-  const command = `claude mcp add --transport http jobsearch ${endpoint} --header "Authorization: Bearer <YOUR_KEY>"`;
+  const setups = clientSetups(endpoint);
+  const [client, setClient] = useState(setups[0]!.id);
+  const setup = setups.find((s) => s.id === client);
   return (
     <div className={styles.instructions}>
       <label className={styles.stack}>Assistant
         <select className={ui.input} value={client} onChange={(event) => setClient(event.target.value)}>
-          <option value="claude">Claude Code</option>
+          {setups.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           <option value="other">Another MCP client</option>
         </select>
       </label>
-      {client === "claude" ? <>
-        <p>Run this in the terminal where Claude Code is installed. Replace <code>&lt;YOUR_KEY&gt;</code> with the access key you saved.</p>
-        <pre className={ui.code} tabIndex={0}>{command}</pre>
-        <CopyButton text={command} label="Copy command" />
+      {setup ? <>
+        <p>{setup.where} Replace <code>&lt;YOUR_KEY&gt;</code> with the access key you saved.</p>
+        <pre className={ui.code} tabIndex={0}>{setup.snippet}</pre>
+        <CopyButton text={setup.snippet} label={setup.copyLabel} />
       </> : <>
         <p>Use an MCP client that supports HTTP servers and custom headers.</p>
         <p>MCP server URL</p><pre className={ui.code} tabIndex={0}>{endpoint}</pre>

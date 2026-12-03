@@ -26,7 +26,7 @@ export function SettingsSectionReady({ children }: { children: ReactNode }) {
 export function SettingsLoadError({ section }: { section: SettingsSection }) {
   return (
     <>
-      {section !== "assistant" && <h1 className={styles.title}>{SECTIONS[section]}</h1>}
+      {section !== "assistant" && section !== "usage" && <h1 className={styles.title}>{SECTIONS[section]}</h1>}
       <div className={styles.notice} role="alert">
         <p>Couldn’t load this section. Your saved settings haven’t changed.</p>
         <button className={ui.btn} type="button" onClick={() => location.reload()}>Try again</button>
@@ -126,5 +126,5 @@ export function SettingsFrame({ section, searchable, children }: {
 }
 
 const SECTION_ICONS: Record<SettingsSection, string> = {
-  "job-search": "◎", goals: "⚑", interview: "◉", cv: "▤", assistant: "◇", advanced: "☷",
+  "job-search": "◎", goals: "⚑", interview: "◉", cv: "▤", assistant: "◇", usage: "∑", advanced: "☷",
 };

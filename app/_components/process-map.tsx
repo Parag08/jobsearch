@@ -29,7 +29,7 @@ const SOURCING: Stage = {
     { name: "Keep the ones that match", detail: "Filtered to your cities and the titles you want - whole words, so a designer never slips in as a product manager.", kind: "auto" },
     { name: "Score each role for fit", detail: "Sector, skill overlap, network and location - scored by rules, without spending a token.", kind: "auto" },
     { name: "Explain why a role fits you", detail: "A two-line case for each match, drawn from your own record.", kind: "ai", coming: true },
-    { name: "Retire roles that close", detail: "Postings that vanish from a board leave your list on their own.", kind: "auto", coming: true },
+    { name: "Retire roles that close", detail: "Postings that vanish from a board leave your list on their own.", kind: "auto" },
   ],
 };
 
@@ -57,7 +57,7 @@ const APPLYING: Stage = {
     { name: "Read it into structure", detail: "Company, role, seniority and the skills asked for - extracted once and stored.", kind: "ai" },
     { name: "Match the job to your evidence", detail: "Each skill the job asks for is marked as backed by your record, or as a gap.", kind: "auto" },
     { name: "Tailor the CV", detail: "Drawn from your master CV - lines added or swapped, never invented.", kind: "auto" },
-    { name: "Draft the cover letter", detail: "Written around the gaps the CV honestly cannot claim.", kind: "ai", coming: true },
+    { name: "Draft the cover letter", detail: "Written around the gaps the CV honestly cannot claim.", kind: "ai" },
     { name: "Send it and mark it applied", detail: "The exact CV you sent is frozen, so you always know what they read.", kind: "you" },
     { name: "Flag applications gone quiet", detail: "Anything silent for 14 days is flagged, so nothing slips.", kind: "auto" },
   ],

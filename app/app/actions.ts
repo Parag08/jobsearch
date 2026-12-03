@@ -9,6 +9,8 @@ import { advance } from "@/lib/pipeline";
 import { STAGES, type ClosedReason, type Stage } from "@/lib/types";
 import { getApplication, updateApplication } from "@/lib/repos/applications";
 import { markApplied } from "@/lib/services/mark-applied";
+import { parseOutcome, type Outcome } from "@/lib/outcomes/outcome";
+import { putOutcome } from "@/lib/repos/outcomes";
 import { tailorCv } from "@/lib/services/tailor-cv";
 import { cvPageSettingsFromEnv, cvSelectionSettingsFromEnv } from "@/lib/cv-page-settings";
 import { draftCoverLetter, editCoverLetter } from "@/lib/services/cover-letter";
@@ -103,6 +105,32 @@ export async function moveStage(applicationId: string, to: Stage, closedReason?:
   }
   revalidatePath("/app");
   revalidatePath(`/app/applications/${applicationId}`);
+}
+
+export interface OutcomeState {
+  values: Outcome;
+  error?: string;
+  savedAt?: string;
+}
+
+/** Save what happened to a closed application, exactly as typed. */
+export async function saveOutcome(applicationId: string, prev: OutcomeState, f: FormData): Promise<OutcomeState> {
+  const { db, userId } = await ws();
+  const text = (k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
+  const typed = { reachedStage: text("reachedStage"), closedBy: text("closedBy"), notes: text("notes") };
+  const parsed = parseOutcome(typed);
+  // A refused save keeps what was typed.
+  if (!parsed.ok) return { values: { ...prev.values, notes: typed.notes }, error: parsed.reason, savedAt: prev.savedAt };
+  const app = await getApplication(db, userId, applicationId);
+  if (!app || app.stage !== "closed") return { values: parsed.outcome, error: "Close the application first." };
+  const now = new Date().toISOString();
+  try {
+    await putOutcome(db, userId, applicationId, parsed.outcome, now);
+  } catch {
+    return { values: parsed.outcome, error: "Could not save. Try again." };
+  }
+  revalidatePath(`/app/applications/${applicationId}`);
+  return { values: parsed.outcome, savedAt: now };
 }
 
 export async function setNextAction(applicationId: string, formData: FormData): Promise<void> {

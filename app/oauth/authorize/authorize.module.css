@@ -1,0 +1,11 @@
+.form { display: grid; gap: 16px; }
+.access { display: grid; gap: 10px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.access legend { padding: 0 6px; color: var(--ink-soft); font-size: 0.85rem; }
+.access label { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.host { overflow-wrap: anywhere; }
+.error { margin: 0; color: var(--danger, #c0392b); font-size: 0.9rem; }
+.buttons { display: flex; gap: 10px; }
+.buttons button { flex: 1; min-height: 44px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; }
+.buttons button:disabled { opacity: 0.6; cursor: default; }
+.cancel { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.allow { background: var(--accent); color: var(--on-accent, #fff); border: 1px solid transparent; }

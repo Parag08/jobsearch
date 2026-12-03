@@ -47,7 +47,7 @@ describe("Skills over Streamable HTTP", () => {
       id: 1,
       result: {
         resultType: "complete",
-        resources: ["record-application-event", "prepare-interview-round", "weekly-pipeline-review"].map((name) => ({
+        resources: ["record-application-event", "prepare-interview-round", "weekly-pipeline-review", "prepare-application", "capture-cv-point"].map((name) => ({
           name,
           uri: `skill://${name}/SKILL.md`,
           mimeType: "text/markdown",

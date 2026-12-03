@@ -23,6 +23,8 @@ the exact UTF-8 text. Legacy `initialize` clients still see only tools and the o
 | `record-application-event` | Record a dated stage change or an interaction that actually happened |
 | `prepare-interview-round` | Prepare questions and a mock interviewer for a booked round |
 | `weekly-pipeline-review` | Review stale applications and due follow-ups without changing records |
+| `prepare-application` | Tailor the CV, close honest gaps and write the cover letter for one role |
+| `capture-cv-point` | Add, reword or remove a CV point from what the user says they did |
 
 To publish another skill, add `lib/mcp/skills/<name>/SKILL.md` with the matching lowercase
 kebab-case `name` and a JSON-quoted, single-line YAML `description`, in that order. Explicitly
@@ -38,6 +40,25 @@ requesting elevated permissions.
 | `upsert_application` | Create or update one; never moves a stage |
 | `set_stage` | Move a stage with a date and evidence; closing needs `confirmedByUser` |
 | `role_insights` | What a line of work asks for, against your record |
+
+## Activity log
+
+Every call to a tool that is not read-only is recorded in `agent_activity` (migration 0028): the tool, the record it named (a reference or name, never arguments) and whether it succeeded. The user sees the last 30 under Settings > Assistant > Recent activity.
+
+## Applying
+
+Service: `lib/services/agent-apply.ts`. The agent never writes a CV line into an application: `tailor_cv` picks from the bank by the app's rules, and a new claim enters only as a bank point the user confirmed.
+
+| Tool | What it does |
+|---|---|
+| `tailor_cv` | Build or rebuild one application's CV from the bank (rules, no model call; same as Build CV). Refused once sent |
+| `get_application_cv` | The built CV line by line with its bank point, the gaps the bank cannot evidence, and the download path |
+| `get_cover_letter` | The stored letter; with `firmDetail` also the brief to write the body from (the app's own prompt) |
+| `save_cover_letter` | Store a body the agent wrote; runs the app's voice and number checks and returns the issues. Never over the user's or the app's letter unless `force` + `confirmedByUser`; refused once sent |
+| `add_cv_point` / `update_cv_point` / `remove_cv_point` | Edit the bank. Each needs `confirmedByUser: true` |
+| `get_job_targets` / `set_job_targets` | The cities and title phrases daily sourcing filters on |
+
+Files are downloaded in the app (`/api/export/<applicationId>?format=pdf|docx[&doc=letter]`, signed in); the tools return that path rather than the file.
 
 ## Daily sourcing
 
@@ -100,3 +121,11 @@ from outside would be silently replaced, and could list things no record backs.
 - Nothing in the app writes story text.
 - Competencies and numbers are only read back out of the words.
 - A number the agent lists must be in the story's own text.
+
+## Connecting by sign-in (OAuth)
+
+Clients that support MCP authorization need no key: give them the endpoint address and they find the
+rest from the 401 (`/.well-known/oauth-protected-resource`, then `/.well-known/oauth-authorization-server`).
+Public clients only: dynamic registration, authorization code with S256 PKCE, no client secret, no refresh
+token. The user picks "read" or "read and make changes" on the consent screen. The token that comes back is
+an ordinary assistant key, listed and revocable in Settings > Assistant, valid for 90 days.
