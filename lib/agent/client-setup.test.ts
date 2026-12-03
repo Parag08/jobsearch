@@ -21,6 +21,12 @@ describe("clientSetups", () => {
     const vscode = JSON.parse(setups.find((s) => s.id === "vscode")!.snippet);
     expect(vscode.servers.jobsearch.type).toBe("http");
     const bridge = JSON.parse(setups.find((s) => s.id === "bridge")!.snippet);
-    expect(bridge.mcpServers.jobsearch.args).toEqual(["-y", "mcp-remote", ENDPOINT, "--header", `Authorization: Bearer ${KEY_PLACEHOLDER}`]);
+    expect(bridge.mcpServers.jobsearch.args).toEqual(["-y", "mcp-remote", ENDPOINT, "--header", "Authorization:${AUTH_HEADER}"]);
+    expect(bridge.mcpServers.jobsearch.env).toEqual({ AUTH_HEADER: `Bearer ${KEY_PLACEHOLDER}` });
+    for (const arg of bridge.mcpServers.jobsearch.args) expect(arg).not.toContain(" ");
+  });
+
+  it("never points VS Code at a project file that could be committed with the key", () => {
+    expect(setups.find((s) => s.id === "vscode")!.where).not.toContain(".vscode/");
   });
 });
