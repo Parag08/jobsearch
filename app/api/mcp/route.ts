@@ -80,6 +80,7 @@ export async function POST(request: Request): Promise<Response> {
       nowIso,
       llm,
       customQuestionMaxChars: customQuestionMaxCharsFromEnv(env),
+      env,
     });
     if (reply === null) return new Response(null, { status: 202 });
     return NextResponse.json(reply, { status: stateless && !Array.isArray(reply) ? statelessStatus(reply) : 200 });

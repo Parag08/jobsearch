@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import recordApplicationEvent from "./skills/record-application-event/SKILL.md?raw";
 import prepareInterviewRound from "./skills/prepare-interview-round/SKILL.md?raw";
 import weeklyPipelineReview from "./skills/weekly-pipeline-review/SKILL.md?raw";
+import prepareApplication from "./skills/prepare-application/SKILL.md?raw";
+import captureCvPoint from "./skills/capture-cv-point/SKILL.md?raw";
 
 function skill(name: string, text: string) {
   // The catalog uses two YAML fields, with a JSON-quoted single-line description.
@@ -27,6 +29,8 @@ const catalog = [
   skill("record-application-event", recordApplicationEvent),
   skill("prepare-interview-round", prepareInterviewRound),
   skill("weekly-pipeline-review", weeklyPipelineReview),
+  skill("prepare-application", prepareApplication),
+  skill("capture-cv-point", captureCvPoint),
 ];
 const byUri = new Map(catalog.map((skill) => [skill.entry.uri, skill]));
 
