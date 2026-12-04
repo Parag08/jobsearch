@@ -5,6 +5,8 @@ import {
   confirmWithWorkspaceSettings, getUsableSourcingKit, prepareSourcingBatch, saveCompanyResearch, saveKitDraft, saveRankReview,
 } from "../services/sourcing-kits";
 import { norm } from "../types";
+import { HiringFitSchema } from "../companies/hiring-fit";
+import { listTargetCompanies, upsertTargetCompany } from "../services/target-companies";
 import {
   ConfirmSubmission, currentResearch, EVIDENCE_TEXT, PROMPTS, RankReview, ResearchFact, RESEARCH_LABELS, SafeDraft, UNCERTAINTY,
 } from "../watchlist/safe-kit";
@@ -98,4 +100,17 @@ export const SOURCING_TOOLS: Tool[] = [
     "write", ConfirmSubmission.extend({ applicationId: key }),
     async ({ db, userId, nowIso }, { applicationId, ...confirmation }) =>
       confirmWithWorkspaceSettings(db, userId, applicationId, confirmation, nowIso.slice(0, 10))),
+  define("list_target_companies",
+    "List the user's active target companies with their hiring fit (role family, whether the role is posted or likely, the work-pass sponsorship signal and a way in), best fit first; unassessed companies come last. Filter by role family, or to companies worth pursuing (a sign of the role and not unlikely to sponsor).",
+    "read", z.strictObject({ roleFamily: z.string().max(40).optional(), targetsOnly: z.boolean().optional() }),
+    async ({ db, userId }, filter) => ({ companies: await listTargetCompanies(db, userId, filter) })),
+  define("upsert_target_company",
+    "Add a company to the user's targets, or update one, with its hiring fit for one role family. roleNeed: posted (a matching role is open now), likely (its product needs the role) or none. sponsorSignal: strong (known to sponsor work passes at this level), likely, or unlikely (citizens or residents only, or government). routeIn names a way in (alumni, a former colleague, a warm contact) without personal details. Matched on name or website (a name and website that point at different targets are refused); dated today. A first assessment needs no confirmation; replacing an existing one requires confirmedByUser: true, given only after the user agreed. For the same role family, leaving routeIn or note out keeps the saved value and null clears it. Record only what you checked: say how in the note.",
+    "write", HiringFitSchema.omit({ assessedAt: true }).extend({
+      name: z.string().min(1).max(160),
+      website: z.string().max(300).nullable().optional(),
+      confirmedByUser: z.literal(true).optional(),
+    }),
+    async ({ db, userId, nowIso }, { confirmedByUser, ...input }) =>
+      upsertTargetCompany(db, userId, input, nowIso.slice(0, 10), confirmedByUser)),
 ];

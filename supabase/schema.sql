@@ -673,6 +673,12 @@ create table if not exists sourcing_companies (
   research jsonb not null default '[]',
   research_version integer not null default 0,
   research_requested boolean not null default false,
+  role_family text check (role_family is null or length(btrim(role_family)) between 1 and 40),  -- hiring fit (0031)
+  role_need text check (role_need is null or role_need in ('posted', 'likely', 'none')),
+  sponsor_signal text check (sponsor_signal is null or sponsor_signal in ('strong', 'likely', 'unlikely')),
+  route_in text check (route_in is null or length(route_in) <= 200),
+  fit_note text check (fit_note is null or length(fit_note) <= 600),
+  fit_assessed_at date,
   unique (user_id, identity),
   unique (user_id, website),
   unique (user_id, id)
