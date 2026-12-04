@@ -30,20 +30,40 @@ function toTarget(row: { id: string; name: string; website: string | null; activ
 
 /**
  * Add a company to the user's targets (or find it) and record its hiring fit.
- * Matched on the normalised name or the website, like adding a target by hand; a removed target comes back.
+ * Matched on the normalised name or the website, with the same conflict checks as adding a target by hand,
+ * all before any write; a removed target comes back. Replacing an existing assessment needs the user's
+ * confirmation. For the same role family, a way in or note left out keeps its saved value; null clears it.
  */
-export async function upsertTargetCompany(db: DbClient, userId: string, raw: TargetCompanyInput, date: string) {
+export async function upsertTargetCompany(
+  db: DbClient, userId: string, raw: TargetCompanyInput, date: string, confirmedByUser = false,
+) {
   const input = TargetCompanyInputSchema.parse(raw);
-  const { name: _name, website: _website, ...marks } = input;
-  const parsed = HiringFitSchema.parse({ ...marks, assessedAt: date });
-  const fit = { ...parsed, routeIn: parsed.routeIn || null, note: parsed.note || null };
   const name = publicCompanyName(input.name);
   if (!name) throw new Error("Enter an organization name (no personal details).");
   const website = input.website?.trim() ? companyWebsite(input.website.trim()) : null;
   if (input.website?.trim() && !website) throw new Error("Enter a public HTTPS company website.");
 
   const companies = await listSourcingCompanies(db, userId);
-  const existing = companies.find((c) => c.identity === norm(name)) ?? (website ? companies.find((c) => c.website === website) : undefined);
+  const byName = companies.find((c) => c.identity === norm(name));
+  const byWebsite = website ? companies.find((c) => c.website === website) : undefined;
+  if (byName && byWebsite && byName.id !== byWebsite.id) throw new Error("That website belongs to another target.");
+  const existing = byName ?? byWebsite;
+  if (existing?.website && website && existing.website !== website) {
+    throw new Error("The name belongs to a target with a different website.");
+  }
+
+  const previous = existing ? (await readTargetFit(db, userId, existing.id)) : null;
+  if (previous && !confirmedByUser) {
+    throw new Error("Get explicit user confirmation before replacing a hiring fit (confirmedByUser: true).");
+  }
+  const sameFamily = previous && norm(previous.roleFamily) === norm(input.roleFamily);
+  const keep = (sent: string | null | undefined, saved: string | null) =>
+    sent === undefined ? (sameFamily ? saved : null) : sent?.trim() || null;
+  const fit = HiringFitSchema.parse({
+    roleFamily: input.roleFamily, roleNeed: input.roleNeed, sponsorSignal: input.sponsorSignal,
+    routeIn: keep(input.routeIn, previous?.routeIn ?? null), note: keep(input.note, previous?.note ?? null), assessedAt: date,
+  });
+
   let id: string;
   if (existing?.active) {
     id = existing.id;
@@ -56,6 +76,12 @@ export async function upsertTargetCompany(db: DbClient, userId: string, raw: Tar
   const row = await one(db.from("sourcing_companies").update(hiringFitColumns(fit)).eq("user_id", userId).eq("id", id)
     .select().single(), "sourcing_companies", "set hiring fit");
   return { created: !existing, company: toTarget(row) };
+}
+
+async function readTargetFit(db: DbClient, userId: string, id: string): Promise<HiringFit | null> {
+  const row = await one(db.from("sourcing_companies").select("id,name,website,active," + FIT_COLUMNS)
+    .eq("user_id", userId).eq("id", id).single(), "sourcing_companies", "read hiring fit");
+  return toTarget(row).fit;
 }
 
 export async function listTargetCompanies(

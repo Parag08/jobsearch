@@ -68,4 +68,56 @@ describe("target companies with a hiring fit", () => {
     const list = await listTargetCompanies(db, "u", { roleFamily: "fde", targetsOnly: true });
     expect(list.map((c) => c.name)).toEqual(["Lighthouse"]);
   });
+
+  it("refuses a name and a website that point at two different targets, and changes neither", async () => {
+    const db = setup();
+    await upsertTargetCompany(db, "u", { name: "Beacon", website: "https://beacon.ai", ...fit }, today);
+    await expect(upsertTargetCompany(db, "u", { name: "Harbour", website: "https://beacon.ai", ...fit, roleNeed: "none" }, today))
+      .rejects.toThrow(/another target/);
+    const list = await listTargetCompanies(db, "u");
+    expect(list.find((c) => c.name === "Beacon")!.fit!.roleNeed).toBe("posted");
+    expect(list.find((c) => c.name === "Harbour")!.fit).toBeNull();
+  });
+
+  it("refuses a website that differs from the one an active target already has", async () => {
+    const db = setup();
+    await upsertTargetCompany(db, "u", { name: "Beacon", website: "https://beacon.ai", ...fit }, today);
+    await expect(upsertTargetCompany(db, "u", { name: "Beacon", website: "https://beacon.io", ...fit, roleNeed: "none" }, today, true))
+      .rejects.toThrow(/different website/);
+    expect((await listTargetCompanies(db, "u")).find((c) => c.name === "Beacon")!.fit!.roleNeed).toBe("posted");
+  });
+
+  it("keeps the saved way in and note when an update for the same family leaves them out", async () => {
+    const db = setup();
+    await upsertTargetCompany(db, "u", { name: "Beacon", ...fit }, today);
+    const { routeIn: _r, note: _n, ...marks } = fit;
+    const r = await upsertTargetCompany(db, "u", { name: "Beacon", ...marks, roleFamily: "fde", sponsorSignal: "likely" }, "2026-12-05", true);
+    expect(r.company.fit).toMatchObject({ sponsorSignal: "likely", routeIn: fit.routeIn, note: fit.note, assessedAt: "2026-12-05" });
+    expect(r.company.rank).toBe(4);
+  });
+
+  it("clears the way in and note when they are sent as null", async () => {
+    const db = setup();
+    await upsertTargetCompany(db, "u", { name: "Beacon", ...fit }, today);
+    const r = await upsertTargetCompany(db, "u", { name: "Beacon", ...fit, routeIn: null, note: null }, today, true);
+    expect(r.company.fit).toMatchObject({ routeIn: null, note: null });
+  });
+
+  it("does not carry the way in and note over to a different role family", async () => {
+    const db = setup();
+    await upsertTargetCompany(db, "u", { name: "Beacon", ...fit }, today);
+    const { routeIn: _r, note: _n, ...marks } = fit;
+    const r = await upsertTargetCompany(db, "u", { name: "Beacon", ...marks, roleFamily: "PM" }, today, true);
+    expect(r.company.fit).toMatchObject({ roleFamily: "PM", routeIn: null, note: null });
+  });
+
+  it("needs the user's confirmation to replace an existing assessment, but not to make the first one", async () => {
+    const db = setup();
+    await upsertTargetCompany(db, "u", { name: "Harbour", ...fit }, today);
+    await expect(upsertTargetCompany(db, "u", { name: "Harbour", ...fit, roleNeed: "none" }, today))
+      .rejects.toThrow(/confirmation/);
+    expect((await listTargetCompanies(db, "u")).find((c) => c.name === "Harbour")!.fit!.roleNeed).toBe("posted");
+    const r = await upsertTargetCompany(db, "u", { name: "Harbour", ...fit, roleNeed: "none" }, today, true);
+    expect(r.company.fit!.roleNeed).toBe("none");
+  });
 });

@@ -20,11 +20,13 @@ export type CompanyListItem = {
 };
 
 function FitLine({ fit }: { fit: HiringFit }) {
-  return <small className={s.fitLine}>
-    {fit.roleFamily}: {ROLE_NEED_LABEL[fit.roleNeed]} · {SPONSOR_LABEL[fit.sponsorSignal]}
-    {fit.routeIn ? <> · Way in: {fit.routeIn}</> : null}
-    {fit.note ? <span title={fit.note}> · Note</span> : null}
-  </small>;
+  const marks = <>{fit.roleFamily}: {ROLE_NEED_LABEL[fit.roleNeed]} · {SPONSOR_LABEL[fit.sponsorSignal]}
+    {fit.routeIn ? <> · Way in: {fit.routeIn}</> : null}</>;
+  if (!fit.note) return <small className={s.fitLine}>{marks}</small>;
+  return <details className={s.fitLine}>
+    <summary>{marks} · Note</summary>
+    <p className={s.fitNote}>{fit.note} <span>(assessed {fit.assessedAt})</span></p>
+  </details>;
 }
 
 export function CompanyList({ companies }: { companies: CompanyListItem[] }) {

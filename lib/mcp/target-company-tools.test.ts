@@ -31,6 +31,17 @@ describe("target company tools", () => {
     expect((await call(ctxFor(db), "upsert_target_company", { name: "Lighthouse", ...fit, salary: 1 })).isError).toBe(true);
   });
 
+  it("is marked destructive and replaces an assessment only with confirmedByUser", async () => {
+    const db = new FakeDb();
+    await call(ctxFor(db), "upsert_target_company", { name: "Lighthouse", ...fit });
+    expect((await call(ctxFor(db), "upsert_target_company", { name: "Lighthouse", ...fit, roleNeed: "none" })).isError).toBe(true);
+    const ok = await call(ctxFor(db), "upsert_target_company", { name: "Lighthouse", ...fit, roleNeed: "none", confirmedByUser: true });
+    expect(ok.data.company.fit.roleNeed).toBe("none");
+    const res = await handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ctxFor(db));
+    const tool = (res!.result as { tools: { name: string; annotations: { destructiveHint: boolean } }[] }).tools.find((t) => t.name === "upsert_target_company")!;
+    expect(tool.annotations.destructiveHint).toBe(true);
+  });
+
   it("is not offered to a read-only token", async () => {
     const res = await handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ctxFor(new FakeDb(), "read"));
     const names = (res!.result as { tools: { name: string }[] }).tools.map((t) => t.name);

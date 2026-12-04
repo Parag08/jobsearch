@@ -105,10 +105,12 @@ export const SOURCING_TOOLS: Tool[] = [
     "read", z.strictObject({ roleFamily: z.string().max(40).optional(), targetsOnly: z.boolean().optional() }),
     async ({ db, userId }, filter) => ({ companies: await listTargetCompanies(db, userId, filter) })),
   define("upsert_target_company",
-    "Add a company to the user's targets, or update one, with its hiring fit for one role family. roleNeed: posted (a matching role is open now), likely (its product needs the role) or none. sponsorSignal: strong (known to sponsor work passes at this level), likely, or unlikely (citizens or residents only, or government). routeIn names a way in (alumni, a former colleague, a warm contact) without personal details. Matched on name or website; dated today. Record only what you checked: say how in the note.",
-    "add", HiringFitSchema.omit({ assessedAt: true }).extend({
+    "Add a company to the user's targets, or update one, with its hiring fit for one role family. roleNeed: posted (a matching role is open now), likely (its product needs the role) or none. sponsorSignal: strong (known to sponsor work passes at this level), likely, or unlikely (citizens or residents only, or government). routeIn names a way in (alumni, a former colleague, a warm contact) without personal details. Matched on name or website (a name and website that point at different targets are refused); dated today. A first assessment needs no confirmation; replacing an existing one requires confirmedByUser: true, given only after the user agreed. For the same role family, leaving routeIn or note out keeps the saved value and null clears it. Record only what you checked: say how in the note.",
+    "write", HiringFitSchema.omit({ assessedAt: true }).extend({
       name: z.string().min(1).max(160),
       website: z.string().max(300).nullable().optional(),
+      confirmedByUser: z.literal(true).optional(),
     }),
-    async ({ db, userId, nowIso }, input) => upsertTargetCompany(db, userId, input, nowIso.slice(0, 10))),
+    async ({ db, userId, nowIso }, { confirmedByUser, ...input }) =>
+      upsertTargetCompany(db, userId, input, nowIso.slice(0, 10), confirmedByUser)),
 ];
