@@ -44,6 +44,10 @@ First of a series closing the agent-pairing gaps (order: applying tools, landing
 
 Not done: export over MCP returns the app download path, not the file (needs a signed link). Daily sourcing still fails until `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are repository secrets.
 
+## 2026-12-02 - Interview interim dictation
+
+In direct full and single-question rooms, Pause & leave wrote the visible answer, then speech teardown cleared interim words before the room's exit flush overwrote the saved draft. Both rooms now retain the exact saved text in the in-memory draft before stopping recognition. The browser regression checks that finalized and interim dictation both survive Resume on desktop and touch phone. This is separate from #88's navigation fix.
+
 ## 2026-12-02 - Company import View Companies race
 
 QA's flaky import E2E (View Companies sometimes showed the pre-import Companies page, e.g. "Last import: Import undone" without the new target) was a product bug. The wizard called `router.replace(?result=1)` straight after `await saveCompanyImport`, while Next was still applying the action's result; a navigation then marks the pending server action discarded, so its revalidation never reached the client router and the next View Companies reused the stale page. The wizard now replaces the URL in an effect after the receipt renders. Rule going forward: never start a router navigation in the same tick a server action resolves - navigate from an effect, or redirect in the action. Reproduced 4/40 under CPU load before the fix; 60/60 and the full import spec 70/70 under the same load after. Parag merges.

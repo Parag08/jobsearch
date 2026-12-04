@@ -641,8 +641,11 @@ export function FullInterview({
 
   function saveAndLeave() {
     syncClock();
-    try { if (sessionId) { sessionStorage.setItem(`interview:full:${sessionId}`, `${draftRef.current} ${interimRef.current}`.trim()); sessionStorage.setItem(`interview:full-clock:${sessionId}`, String(clockRef.current)); } }
+    const keep = `${draftRef.current} ${interimRef.current}`.trim();
+    try { if (sessionId) { sessionStorage.setItem(`interview:full:${sessionId}`, keep); sessionStorage.setItem(`interview:full-clock:${sessionId}`, String(clockRef.current)); } }
     catch { setError("Your unfinished answer could not be kept. Copy it before leaving."); return; }
+    draftRef.current = keep;
+    setDraft(keep);
     stopListening(); stopSpeaking(); exit();
   }
 
