@@ -4,6 +4,7 @@ import { getWorkspace } from "@/lib/db";
 import { latestCompanyImport } from "@/lib/repos/company-import";
 import { listContacts } from "@/lib/repos/contacts";
 import { loadDailySourcing } from "@/lib/services/daily-sourcing";
+import { listTargetCompanies } from "@/lib/services/target-companies";
 import { norm } from "@/lib/types";
 import { toggleTargetCompany } from "../sourcing-actions";
 import { PendingButton, SourcingDialog } from "../sourcing-controls";
@@ -18,9 +19,11 @@ import s from "../sourcing.module.css";
 export default async function Companies({ searchParams }: { searchParams: Promise<{ removed?: string; restored?: string; added?: string; error?: string }> }) {
   const w = await getWorkspace();
   if (!w) redirect("/signin");
-  const [source, contacts, params, receipt] = await Promise.all([
+  const [source, contacts, params, receipt, targets] = await Promise.all([
     loadDailySourcing(w.db, w.userId), listContacts(w.db, w.userId), searchParams, latestCompanyImport(w.db, w.userId),
+    listTargetCompanies(w.db, w.userId),
   ]);
+  const fitById = new Map(targets.map((t) => [t.id, t]));
   const active = source.companies.filter((c) => c.active);
   const removed = source.companies.find((c) => !c.active && c.id === params.removed);
   const companies = active.map((c) => ({
@@ -28,8 +31,9 @@ export default async function Companies({ searchParams }: { searchParams: Promis
     matching: source.available.filter((j) => norm(j.company) === c.identity).length,
     research: c.research_version > 0 ? "Available" : c.research_requested ? "Requested" : "Not requested",
     connections: contacts.filter((p) => p.companyId ? p.companyId === c.id : norm(p.company ?? "") === c.identity).length,
+    fit: fitById.get(c.id)?.fit ?? null,
   }));
-  const targets = <>
+  const list = <>
     {removed && <div className={ui.panel + " " + s.inlineHead}>
       <p className={s.notice} role="status"><strong>{removed.name}</strong> was removed from your targets. Saved roles, research and people are unchanged.</p>
       <form action={toggleTargetCompany.bind(null, removed.id, true)}><PendingButton label="Undo" /></form>
@@ -50,7 +54,7 @@ export default async function Companies({ searchParams }: { searchParams: Promis
           <SourcingDialog trigger="Add company" title="Add a target company" primary><AddTargetForm /></SourcingDialog>
         </div>
       </div>
-      {receipt ? <ImportReceipt receipt={receipt} compact>{targets}</ImportReceipt> : targets}
+      {receipt ? <ImportReceipt receipt={receipt} compact>{list}</ImportReceipt> : list}
     </>
   );
 }

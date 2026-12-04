@@ -368,6 +368,12 @@ export interface SourcingCompanyRow {
   research: unknown;
   research_version: number;
   research_requested: boolean;
+  role_family?: string | null;
+  role_need?: string | null;
+  sponsor_signal?: string | null;
+  route_in?: string | null;
+  fit_note?: string | null;
+  fit_assessed_at?: string | null;
 }
 
 export interface CompanyImportRow {
