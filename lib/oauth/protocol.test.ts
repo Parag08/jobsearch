@@ -38,6 +38,14 @@ describe("validRedirect", () => {
       expect(validRedirect(bad), JSON.stringify(bad)).toBe(false);
     }
   });
+
+  it("judges the address as written, as the database does, not as a URL parser rewrites it", () => {
+    expect(validRedirect("http://[::1]:9/cb")).toBe(true);
+    expect(validRedirect("HTTP://LOCALHOST/cb")).toBe(true);
+    for (const bad of ["http://[0:0:0:0:0:0:0:1]/cb", "http://127.1/cb", "http://0x7f.0.0.1/cb", "http://%6cocalhost/cb", "https:///cb", "https:a.example/cb"]) {
+      expect(validRedirect(bad), bad).toBe(false);
+    }
+  });
 });
 
 describe("registrationBucket", () => {

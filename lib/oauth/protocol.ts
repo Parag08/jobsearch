@@ -50,7 +50,7 @@ export function wwwAuthenticate(origin: string): string {
   return `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
 }
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
 const REFUSED_SCHEMES = new Set(["http:", "javascript:", "data:", "file:", "vbscript:", "blob:", "about:", "ws:", "wss:", "ftp:"]);
 
 /**
@@ -68,8 +68,11 @@ export function validRedirect(uri: unknown): uri is string {
     return false;
   }
   if (u.hash || u.username || u.password) return false;
-  if (u.protocol === "https:") return true;
-  if (u.protocol === "http:") return LOOPBACK.has(u.hostname);
+  // The authority as written, not as the parser rewrites it (127.1 -> 127.0.0.1): the database
+  // sees only the text, and the two must agree.
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?]*)/i.exec(uri)?.[1];
+  if (u.protocol === "https:") return !!authority;
+  if (u.protocol === "http:") return LOOPBACK.test(authority ?? "");
   return !REFUSED_SCHEMES.has(u.protocol);
 }
 
