@@ -7,7 +7,7 @@
 --     caller; it passes a keyed hash of the client address the platform reports;
 --   * each address may register 10 clients an hour; 300 an hour for everyone together remains
 --     as a ceiling on table growth;
---   * the redirect URI rules of lib/oauth/protocol.ts#validRedirect are repeated here.
+--   * the redirect URI rules of lib/oauth/protocol.ts#registrableRedirect are repeated here.
 
 alter table public.oauth_clients add column if not exists registered_by text
   check (registered_by ~ '^[0-9a-f]{64}$');

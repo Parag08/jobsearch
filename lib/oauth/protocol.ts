@@ -50,17 +50,13 @@ export function wwwAuthenticate(origin: string): string {
   return `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
 }
 
-const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const LOOPBACK_AS_WRITTEN = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
 const REFUSED_SCHEMES = new Set(["http:", "javascript:", "data:", "file:", "vbscript:", "blob:", "about:", "ws:", "wss:", "ftp:"]);
 
-/**
- * https anywhere, http on loopback only, or an app's own scheme (RFC 8252). No fragment, no
- * credentials, no whitespace, control characters or backslashes. Migration 0032
- * (`oauth_redirect_ok`) repeats these rules for the database.
- */
+/** https anywhere, http on loopback only, or an app's own scheme (RFC 8252). No fragment, no credentials. */
 export function validRedirect(uri: unknown): uri is string {
   if (typeof uri !== "string" || uri.length > OAUTH.maxRedirectChars) return false;
-  if (/[\s\u0000-\u001f\u007f#\\]/.test(uri)) return false;
   let u: URL;
   try {
     u = new URL(uri);
@@ -68,12 +64,24 @@ export function validRedirect(uri: unknown): uri is string {
     return false;
   }
   if (u.hash || u.username || u.password) return false;
-  // The authority as written, not as the parser rewrites it (127.1 -> 127.0.0.1): the database
-  // sees only the text, and the two must agree.
-  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?]*)/i.exec(uri)?.[1];
-  if (u.protocol === "https:") return !!authority;
-  if (u.protocol === "http:") return LOOPBACK.test(authority ?? "");
+  if (u.protocol === "https:") return true;
+  if (u.protocol === "http:") return LOOPBACK.has(u.hostname);
   return !REFUSED_SCHEMES.has(u.protocol);
+}
+
+/**
+ * What a new client may register: validRedirect, and also no whitespace, control characters,
+ * backslashes or empty fragment, with the authority judged as written rather than as the parser
+ * rewrites it (127.1 -> 127.0.0.1). Migration 0032 (`oauth_redirect_ok`) applies the same rules to
+ * the text, so the two agree. Sign-in and the code exchange keep validRedirect, so a client
+ * registered before 0032 still works; they also require an exact registered match.
+ */
+export function registrableRedirect(uri: unknown): uri is string {
+  if (!validRedirect(uri) || /[\s\u0000-\u001f\u007f#\\]/.test(uri)) return false;
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?]*)/i.exec(uri)?.[1];
+  if (/^https:/i.test(uri)) return !!authority;
+  if (/^http:/i.test(uri)) return LOOPBACK_AS_WRITTEN.test(authority ?? "");
+  return true;
 }
 
 /**
@@ -101,7 +109,7 @@ export function parseRegistration(body: unknown): { ok: true; name: string; redi
   const method = b.token_endpoint_auth_method;
   if (method !== undefined && method !== "none") return refuse("invalid_client_metadata", "Only public clients (token_endpoint_auth_method none) are supported.");
   const uris = b.redirect_uris;
-  if (!Array.isArray(uris) || uris.length < 1 || uris.length > OAUTH.maxRedirects || !uris.every(validRedirect)) {
+  if (!Array.isArray(uris) || uris.length < 1 || uris.length > OAUTH.maxRedirects || !uris.every(registrableRedirect)) {
     return refuse("invalid_redirect_uri", `Send 1 to ${OAUTH.maxRedirects} redirect URIs: https, http on localhost, or an app scheme.`);
   }
   const name = (typeof b.client_name === "string" ? b.client_name : "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, OAUTH.maxNameChars).trim();
