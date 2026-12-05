@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   authorizeRedirect, grantedScope, parseAuthorize, parseRegistration, parseTokenRequest,
-  resourceMetadata, serverMetadata, validRedirect, wwwAuthenticate,
+  registrableRedirect, registrationBucket, resourceMetadata, serverMetadata, validRedirect, wwwAuthenticate,
 } from "./protocol";
 
 const O = "https://jobs.example";
@@ -31,6 +31,56 @@ describe("validRedirect", () => {
     for (const bad of ["http://evil.example/cb", "javascript:alert(1)", "data:text/html,x", "https://a.example/cb#frag", "not a url", "file:///etc/passwd", "https://user:pw@a.example/cb"]) {
       expect(validRedirect(bad), bad).toBe(false);
     }
+  });
+
+  it("keeps accepting addresses a client registered before 0032, such as an expanded IPv6 loopback", () => {
+    expect(validRedirect("http://[0:0:0:0:0:0:0:1]/cb")).toBe(true);
+  });
+});
+
+describe("registrableRedirect", () => {
+  it("takes what validRedirect takes in its usual spelling", () => {
+    for (const ok of ["https://claude.ai/api/mcp/auth_callback", "http://localhost:3334/cb", "http://127.0.0.1:8080/cb", "cursor://anysphere.cursor-mcp/oauth/callback", "com.example.app:/cb"]) {
+      expect(registrableRedirect(ok), ok).toBe(true);
+    }
+    expect(registrableRedirect("http://evil.example/cb")).toBe(false);
+  });
+
+  it("refuses what the database refuses: an empty fragment, whitespace, control characters, backslashes", () => {
+    for (const bad of ["https://a.example/cb#", " https://a.example/cb", "https://a.example/c b", "https://a.example/cb\n", "https://a.example\\@b.example/cb", "http://localhost:3334/cb\t"]) {
+      expect(registrableRedirect(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("judges the address as written, as the database does, not as a URL parser rewrites it", () => {
+    expect(registrableRedirect("http://[::1]:9/cb")).toBe(true);
+    expect(registrableRedirect("HTTP://LOCALHOST/cb")).toBe(true);
+    for (const bad of ["http://[0:0:0:0:0:0:0:1]/cb", "http://127.1/cb", "http://0x7f.0.0.1/cb", "http://%6cocalhost/cb", "https:///cb", "https:a.example/cb"]) {
+      expect(registrableRedirect(bad), bad).toBe(false);
+    }
+  });
+});
+
+describe("registrationBucket", () => {
+  it("counts an IPv4 address as itself", () => {
+    expect(registrationBucket("203.0.113.7")).toBe("203.0.113.7");
+    expect(registrationBucket(" 203.0.113.7 ")).toBe("203.0.113.7");
+    expect(registrationBucket("::ffff:203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("counts an IPv6 address by its /64, however it is written", () => {
+    const b = registrationBucket("2001:db8:aa:1::1");
+    expect(b).toBe("2001:db8:aa:1::/64");
+    expect(registrationBucket("2001:0db8:00aa:0001:ffff:eeee:dddd:cccc")).toBe(b);
+    expect(registrationBucket("[2001:DB8:AA:1::99]")).toBe(b);
+    expect(registrationBucket("2001:db8:aa:2::1")).not.toBe(b);
+    expect(registrationBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(registrationBucket("::1")).toBe("0:0:0:0::/64");
+  });
+
+  it("puts a missing address in one shared bucket", () => {
+    expect(registrationBucket("")).toBe("unknown");
+    expect(registrationBucket("unknown")).toBe("unknown");
   });
 });
 

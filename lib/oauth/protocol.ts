@@ -51,6 +51,7 @@ export function wwwAuthenticate(origin: string): string {
 }
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const LOOPBACK_AS_WRITTEN = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/i;
 const REFUSED_SCHEMES = new Set(["http:", "javascript:", "data:", "file:", "vbscript:", "blob:", "about:", "ws:", "wss:", "ftp:"]);
 
 /** https anywhere, http on loopback only, or an app's own scheme (RFC 8252). No fragment, no credentials. */
@@ -68,6 +69,37 @@ export function validRedirect(uri: unknown): uri is string {
   return !REFUSED_SCHEMES.has(u.protocol);
 }
 
+/**
+ * What a new client may register: validRedirect, and also no whitespace, control characters,
+ * backslashes or empty fragment, with the authority judged as written rather than as the parser
+ * rewrites it (127.1 -> 127.0.0.1). Migration 0032 (`oauth_redirect_ok`) applies the same rules to
+ * the text, so the two agree. Sign-in and the code exchange keep validRedirect, so a client
+ * registered before 0032 still works; they also require an exact registered match.
+ */
+export function registrableRedirect(uri: unknown): uri is string {
+  if (!validRedirect(uri) || /[\s\u0000-\u001f\u007f#\\]/.test(uri)) return false;
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?]*)/i.exec(uri)?.[1];
+  if (/^https:/i.test(uri)) return !!authority;
+  if (/^http:/i.test(uri)) return LOOPBACK_AS_WRITTEN.test(authority ?? "");
+  return true;
+}
+
+/**
+ * The address registrations are counted under (10 an hour each, migration 0032): an IPv4
+ * address as it is, an IPv6 address by its /64, since one host is usually handed a whole /64.
+ */
+export function registrationBucket(address: string): string {
+  const a = address.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  if (!a.includes(":")) return a || "unknown";
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (mapped) return mapped[1];
+  const [head, tail] = a.split("::", 2);
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 type Refused = { ok: false; error: string; description: string };
 const refuse = (error: string, description: string): Refused => ({ ok: false, error, description });
 
@@ -77,7 +109,7 @@ export function parseRegistration(body: unknown): { ok: true; name: string; redi
   const method = b.token_endpoint_auth_method;
   if (method !== undefined && method !== "none") return refuse("invalid_client_metadata", "Only public clients (token_endpoint_auth_method none) are supported.");
   const uris = b.redirect_uris;
-  if (!Array.isArray(uris) || uris.length < 1 || uris.length > OAUTH.maxRedirects || !uris.every(validRedirect)) {
+  if (!Array.isArray(uris) || uris.length < 1 || uris.length > OAUTH.maxRedirects || !uris.every(registrableRedirect)) {
     return refuse("invalid_redirect_uri", `Send 1 to ${OAUTH.maxRedirects} redirect URIs: https, http on localhost, or an app scheme.`);
   }
   const name = (typeof b.client_name === "string" ? b.client_name : "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, OAUTH.maxNameChars).trim();
