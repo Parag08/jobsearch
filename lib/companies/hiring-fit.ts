@@ -38,6 +38,17 @@ export function fitRank(fit: HiringFit | null): number {
   return NEED_POINTS[fit.roleNeed] + SPONSOR_POINTS[fit.sponsorSignal] + (fit.routeIn?.trim() ? 1 : 0);
 }
 
+/** The rank shown as a rating out of 5, with a tooltip saying how it was reached. */
+export function fitRating(fit: HiringFit | null): { score: number; label: string; title: string } | null {
+  if (!fit) return null;
+  const way = fit.routeIn?.trim() ? "way in (1)" : "no way in yet (0)";
+  const score = fitRank(fit);
+  return {
+    score, label: `${score}/5`,
+    title: `${ROLE_NEED_LABEL[fit.roleNeed]} (${NEED_POINTS[fit.roleNeed]}) + ${SPONSOR_LABEL[fit.sponsorSignal]} (${SPONSOR_POINTS[fit.sponsorSignal]}) + ${way}`,
+  };
+}
+
 /** Worth pursuing for the family: some sign of the role, and not a company that will not sponsor. */
 export function isTargetFit(fit: HiringFit | null): boolean {
   return !!fit && fit.roleNeed !== "none" && fit.sponsorSignal !== "unlikely";

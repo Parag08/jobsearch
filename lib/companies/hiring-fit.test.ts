@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HiringFitSchema, fitFamilies, fitRank, isTargetFit, matchesFamily, readHiringFit } from "./hiring-fit";
+import { HiringFitSchema, fitFamilies, fitRank, fitRating, isTargetFit, matchesFamily, readHiringFit } from "./hiring-fit";
 
 const base = { roleFamily: "FDE", roleNeed: "posted", sponsorSignal: "strong", routeIn: "INSEAD alumnus", note: null, assessedAt: "2026-12-04" } as const;
 
@@ -51,5 +51,12 @@ describe("hiring fit", () => {
       .toEqual({ ...base, routeIn: null });
     expect(readHiringFit({ role_family: null, role_need: null, sponsor_signal: null, route_in: null, fit_note: null, fit_assessed_at: null })).toBeNull();
     expect(readHiringFit({ role_family: "FDE", role_need: "bogus", sponsor_signal: "strong", route_in: null, fit_note: null, fit_assessed_at: "2026-12-04" })).toBeNull();
+  });
+
+  it("gives a visible rating out of 5 with what it is made of", () => {
+    expect(fitRating(base)).toEqual({ score: 5, label: "5/5", title: "Role posted (2) + Sponsors (2) + way in (1)" });
+    expect(fitRating({ ...base, roleNeed: "likely", sponsorSignal: "likely", routeIn: null }))
+      .toEqual({ score: 2, label: "2/5", title: "Likely to hire (1) + Likely sponsors (1) + no way in yet (0)" });
+    expect(fitRating(null)).toBeNull();
   });
 });
