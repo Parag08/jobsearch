@@ -1,12 +1,16 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createServerSupabase, readSupabaseEnv } from "./supabase";
 import type { OAuthScope } from "../oauth/protocol";
 
 /**
- * The database side of OAuth for MCP (migration 0029). Every write is a security-definer
- * function, so none of this needs the secret key: registration and the code exchange run with
- * the publishable key and no session, and a code is made as the signed-in user.
+ * The database side of OAuth for MCP (migrations 0029, 0032). Every write is a security-definer
+ * function. The code exchange runs with the publishable key and no session, and a code is made
+ * as the signed-in user. Registration is the one exception: register_oauth_client is granted to
+ * service_role only (0032), so that this route is its only caller and the per-address limit
+ * cannot be skipped. registerOAuthClient is the only use of the secret key here, and it makes
+ * that single RPC call.
  */
 
 function anonClient() {
@@ -14,11 +18,20 @@ function anonClient() {
   return env ? createClient(env.url, env.publishableKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 }
 
-/** The new client's id; null when refused (the hourly cap) or not configured. */
-export async function registerOAuthClient(name: string, redirectUris: string[]): Promise<string | null> {
-  const db = anonClient();
-  if (!db) return null;
-  const { data, error } = await db.rpc("register_oauth_client", { p_name: name, p_redirect_uris: redirectUris });
+/**
+ * The new client's id; null when refused (the address's or the overall hourly limit, or a
+ * redirect URI the database refuses) or not configured. `bucket` is
+ * lib/oauth/protocol.ts#registrationBucket of the client address; only a keyed hash of it is stored.
+ */
+export async function registerOAuthClient(name: string, redirectUris: string[], bucket: string): Promise<string | null> {
+  const env = readSupabaseEnv();
+  const secret = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!env || !secret) return null;
+  const db = createClient(env.url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+  const addressHash = createHmac("sha256", secret).update(`oauth-register:${bucket}`).digest("hex");
+  const { data, error } = await db.rpc("register_oauth_client", {
+    p_name: name, p_redirect_uris: redirectUris, p_address_hash: addressHash,
+  });
   return error || typeof data !== "string" ? null : data;
 }
 

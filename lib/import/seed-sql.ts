@@ -161,19 +161,35 @@ function buildBody(ws: ImportedWorkspace, opts: SeedOptions): string {
  * An upsert keyed on `conflict` (one column or a natural key); every other
  * column is overwritten on re-run. The row's own id is never overwritten - an
  * existing row keeps the id other tables may already reference.
+ *
+ * A key without user_id (a bare id) could match a row another user inserted
+ * with that id first (the ids are public in this file, and RLS lets anyone
+ * insert their own row with any id). Such a row is never updated, and the seed
+ * stops instead of leaving the owner without it.
  */
 function upsert(table: string, columns: string[], values: string[], conflict: string): string {
-  const keys = new Set([...conflict.split(",").map((c) => c.trim()), "user_id", "id"]);
+  const conflictCols = conflict.split(",").map((c) => c.trim());
+  const keys = new Set([...conflictCols, "user_id", "id"]);
   const updates = columns
     .filter((c) => !keys.has(c))
     .map((c) => `${c} = excluded.${c}`)
     .join(", ");
-  return [
+  const lines = [
     `  insert into ${table} (${columns.join(", ")})`,
     `  values (${values.join(", ")})`,
-    `  on conflict (${conflict}) do update set ${updates};`,
-    "",
-  ].join("\n");
+  ];
+  if (conflictCols.includes("user_id")) {
+    lines.push(`  on conflict (${conflict}) do update set ${updates};`);
+  } else {
+    const id = values[columns.indexOf("id")];
+    if (!id) throw new Error(`toSeedSql: ${table} upserts on ${conflict} but has no id column`);
+    lines.push(
+      `  on conflict (${conflict}) do update set ${updates} where ${table}.user_id = excluded.user_id;`,
+      `  if not found then raise exception 'JobSearch seed: ${table} row % belongs to another user', ${id}; end if;`,
+    );
+  }
+  lines.push("");
+  return lines.join("\n");
 }
 
 // ---- literal rendering ------------------------------------------------------------

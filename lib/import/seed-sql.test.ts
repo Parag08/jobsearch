@@ -145,6 +145,17 @@ describe("toSeedSql", () => {
     expect(sql).not.toMatch(/do update set[^;]*\bid = excluded\.id/);
   });
 
+  it("never writes into a row another user already holds under a seed id, and stops instead", () => {
+    const byId = sql.split("\n\n").filter((stmt) => stmt.includes("on conflict (id) do update set"));
+    expect(byId).toHaveLength(4);
+    for (const stmt of byId) {
+      const table = /insert into (\w+) /.exec(stmt)?.[1];
+      expect(stmt).toContain(`where ${table}.user_id = excluded.user_id;`);
+      expect(stmt).toMatch(new RegExp(`if not found then raise exception 'JobSearch seed: ${table} row % belongs to another user', '[0-9a-f-]+'::uuid; end if;`));
+    }
+    expect(sql).not.toMatch(/on conflict \(user_id[^)]*\) do update set[^;]*where/);
+  });
+
   it("looks rows with a natural key up by it, so a row the app already made is reused", () => {
     expect(sql).toContain(
       "(select id from master_cvs where user_id = uid and role_family = 'product-management' and version = 1)",

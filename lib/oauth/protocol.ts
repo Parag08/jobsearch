@@ -53,9 +53,14 @@ export function wwwAuthenticate(origin: string): string {
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const REFUSED_SCHEMES = new Set(["http:", "javascript:", "data:", "file:", "vbscript:", "blob:", "about:", "ws:", "wss:", "ftp:"]);
 
-/** https anywhere, http on loopback only, or an app's own scheme (RFC 8252). No fragment, no credentials. */
+/**
+ * https anywhere, http on loopback only, or an app's own scheme (RFC 8252). No fragment, no
+ * credentials, no whitespace, control characters or backslashes. Migration 0032
+ * (`oauth_redirect_ok`) repeats these rules for the database.
+ */
 export function validRedirect(uri: unknown): uri is string {
   if (typeof uri !== "string" || uri.length > OAUTH.maxRedirectChars) return false;
+  if (/[\s\u0000-\u001f\u007f#\\]/.test(uri)) return false;
   let u: URL;
   try {
     u = new URL(uri);
@@ -66,6 +71,22 @@ export function validRedirect(uri: unknown): uri is string {
   if (u.protocol === "https:") return true;
   if (u.protocol === "http:") return LOOPBACK.has(u.hostname);
   return !REFUSED_SCHEMES.has(u.protocol);
+}
+
+/**
+ * The address registrations are counted under (10 an hour each, migration 0032): an IPv4
+ * address as it is, an IPv6 address by its /64, since one host is usually handed a whole /64.
+ */
+export function registrationBucket(address: string): string {
+  const a = address.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  if (!a.includes(":")) return a || "unknown";
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (mapped) return mapped[1];
+  const [head, tail] = a.split("::", 2);
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
 type Refused = { ok: false; error: string; description: string };
