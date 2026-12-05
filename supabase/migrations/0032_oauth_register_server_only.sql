@@ -13,6 +13,10 @@ alter table public.oauth_clients add column if not exists registered_by text
   check (registered_by ~ '^[0-9a-f]{64}$');
 create index if not exists oauth_clients_registered_by on public.oauth_clients (registered_by, created_at);
 
+-- Signed-in users read a client for the consent screen; registered_by is not theirs to see.
+revoke select on public.oauth_clients from authenticated;
+grant select (id, name, redirect_uris, created_at) on public.oauth_clients to authenticated;
+
 -- https anywhere, http on loopback only, or an app's own scheme. No fragment, no credentials, no
 -- whitespace or control characters. Stricter than a URL parser where the two differ.
 create or replace function public.oauth_redirect_ok(p_uri text)
@@ -50,6 +54,8 @@ begin
   foreach uri in array p_redirect_uris loop
     if not public.oauth_redirect_ok(uri) then return null; end if;
   end loop;
+  -- One registration at a time, so that concurrent calls cannot both pass the counts below.
+  perform pg_advisory_xact_lock(hashtextextended('public.register_oauth_client', 0));
   if (select count(*) from public.oauth_clients
        where registered_by = p_address_hash and created_at > now() - interval '1 hour') >= 10 then
     return null;

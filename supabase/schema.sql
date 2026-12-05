@@ -1121,7 +1121,8 @@ drop policy if exists "signed-in users read clients" on public.oauth_clients;
 create policy "signed-in users read clients" on public.oauth_clients for select to authenticated using (true);
 
 revoke all on public.oauth_clients from anon, authenticated;
-grant select on public.oauth_clients to authenticated;
+-- registered_by (a keyed hash of the registering address, 0032) is not readable by users
+grant select (id, name, redirect_uris, created_at) on public.oauth_clients to authenticated;
 revoke all on public.oauth_codes from anon, authenticated;
 
 -- https anywhere, http on loopback only, or an app's own scheme. No fragment, no credentials, no
@@ -1157,6 +1158,8 @@ begin
   foreach uri in array p_redirect_uris loop
     if not public.oauth_redirect_ok(uri) then return null; end if;
   end loop;
+  -- One registration at a time, so that concurrent calls cannot both pass the counts below.
+  perform pg_advisory_xact_lock(hashtextextended('public.register_oauth_client', 0));
   if (select count(*) from public.oauth_clients
        where registered_by = p_address_hash and created_at > now() - interval '1 hour') >= 10 then
     return null;
