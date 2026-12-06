@@ -60,7 +60,7 @@ export default async function Pipeline({ searchParams }: { searchParams: Promise
         <span className={ui.role}>{a.company}</span>
         <span className={ui.cardFoot}>
           <span className={ui.cardTags}>
-            {a.stage !== "closed" && a.nextAction && <span>{a.nextAction}</span>}
+            {a.stage !== "closed" && a.nextAction && <span className={ui.next} title={a.nextAction}>{a.nextAction}</span>}
             {stale.has(a.id) && <span className={ui.tag} data-tone="stale">No reply in 2 weeks</span>}
             {a.stage === "closed" && a.closedReason && <span className={ui.tag}>{a.closedReason}</span>}
           </span>
