@@ -14,7 +14,6 @@ import { canScoreFull, topicsAsked, type FullSession } from "@/lib/interview/ful
 import { PROBE_KINDS, TONES, type ProbeKind, type Tone, type Verdict } from "@/lib/interview/mock";
 import { agentState, captionWindow, rmsLevel, type AgentState } from "@/lib/interview/agent";
 import { combineVoice, deliveryNotes, FILLERS_PER_100_LIMIT, pitchHz, summarizeVoice, type VoiceFrame, type VoiceSummary } from "@/lib/interview/voice";
-import { outOfFive } from "@/lib/interview/score";
 import { endOfTurnMs, shouldCutIn, type TurnSettings } from "@/lib/interview/turn-taking";
 import type { FullInterviewCard } from "@/lib/services/full-interview";
 import { ScoreCard } from "./score-card";
@@ -57,7 +56,6 @@ const PROBE_LABEL: Record<ProbeKind, string> = {
   reflection: "Reflection",
   depth: "Judgement",
 };
-const VERDICT_LABEL: Record<Verdict, string> = { held: "Held up", partial: "Partly", weak: "Did not hold" };
 const VERDICT_TONE: Record<Verdict, string> = { held: "good", partial: "mid", weak: "attention" };
 const STATE_LABEL: Record<AgentState, string> = { idle: "Your turn", listening: "Listening", thinking: "Thinking…", speaking: "Speaking", done: "Interview over" };
 
@@ -128,7 +126,6 @@ export function FullInterview({
   const typingRef = useRef(true);
   const [showTranscript, setShowTranscript] = useState(false);
   const [caption, setCaption] = useState<{ who: string; text: string } | null>(null);
-  const [micLevel, setMicLevel] = useState(0);
   const [clock, setClock] = useState(0);
   const clockRef = useRef(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -209,7 +206,6 @@ export function FullInterview({
         const last = [...(sessionRef.current?.turns ?? [])].reverse().find((t) => t.role === "interviewer");
         setCaption(last ? { who: "Interviewer", text: last.text } : null);
       }
-      setMicLevel(mic.current ? mic.current.level() : 0);
       if (startedAt && sessionRef.current?.status === "running" && !pausedRef.current) {
         clockRef.current = (Date.now() - startedAt) / 1000;
         setClock(clockRef.current);
@@ -263,7 +259,6 @@ export function FullInterview({
     voiceClock.current.timer = null;
     mic.current?.close();
     mic.current = null;
-    setMicLevel(0);
   }
 
   /** End the answer after `ms` of silence - but only if the microphone is quiet too. */
