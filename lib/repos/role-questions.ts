@@ -1,5 +1,5 @@
 import type { StoredRoleQuestion } from "../interview/role-questions";
-import { manyByPage, many, oneOrNull, RepoError, type DbClient } from "./db";
+import { manyByPage, oneOrNull, RepoError, type DbClient } from "./db";
 import type { InterviewRoleQuestionRow } from "./rows";
 
 /**

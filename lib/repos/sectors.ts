@@ -1,5 +1,5 @@
 import type { SectorNode } from "../types";
-import { manyByPage, many, one, oneOrNull, pgArray, type DbClient } from "./db";
+import { manyByPage, one, oneOrNull, pgArray, type DbClient } from "./db";
 import { sectorRow, toSectorNode } from "./rows";
 
 /**
