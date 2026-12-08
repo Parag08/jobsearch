@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { buildQuickMix } from "../drill/plan";
+import { classifyRoleQuestion } from "../drill/pool";
 import { FakeDb } from "../repos/fake-db";
 import { upsertCustomQuestion } from "../repos/custom-questions";
+import { insertApplication } from "../repos/applications";
+import { upsertRoleQuestions } from "../repos/role-questions";
 import { acceptDay, checkDrillAnswer, loadDrill, reviewDrillStage } from "./drill";
 
 const caller = () => ({ db: new FakeDb(), userId: "u1", cannedAi: true });
@@ -72,5 +76,58 @@ describe("drill service after the pool changes", () => {
     expect(s.lesson.stages[0].questions.map((q) => q.id)).toContain("drill-starter:h1");
     const redo = await checkDrillAnswer(w, { day: DAY, questionId: "drill-starter:h1", transcript: "I build migration products, so customers move safely.", seconds: 7 }, {});
     expect(redo).toHaveProperty("attempt.attempt", 2);
+  });
+});
+
+describe("drill tracks, quick mix, and role scoping", () => {
+  it("loads track-specific starter questions and checks them", async () => {
+    const w = caller();
+    const s = await loadDrill(w, DAY, { track: "engineering" });
+    expect(s.track).toBe("engineering");
+    expect(s.lesson.stages[0].questions[0].id).toMatch(/^drill-track:engineering:/);
+    const out = await checkDrillAnswer(w, { day: DAY, questionId: s.lesson.stages[0].questions[0].id, transcript: "I build distributed storage systems for cloud workloads.", seconds: 6, track: "engineering" }, {});
+    expect(out).toHaveProperty("attempt.score");
+  });
+
+  it("builds balanced quick mixes of 3, 5, and 10 reps", async () => {
+    const s = await loadDrill(caller(), DAY);
+    expect(buildQuickMix(s.lesson, 3).map((x) => x.stage)).toEqual(["headline", "probe", "story"]);
+    expect(buildQuickMix(s.lesson, 5).map((x) => x.stage)).toEqual(["headline", "headline", "probe", "story", "scenario"]);
+    expect(buildQuickMix(s.lesson, 10)).toHaveLength(10);
+  });
+
+  it("classifies role questions and scopes a drill to an active application", async () => {
+    expect(classifyRoleQuestion("Tell me about a time you handled a tough stakeholder.")).toBe("story");
+    expect(classifyRoleQuestion("How would you design a rate limiter for our public API?")).toBe("scenario");
+    expect(classifyRoleQuestion("Why this company?")).toBe("headline");
+    expect(classifyRoleQuestion("What trade-offs did you weigh in that decision?")).toBe("probe");
+
+    const w = caller();
+    const now = "2026-12-08T10:00:00Z";
+    const app = await insertApplication(w.db, "u1", {
+      company: "Acme",
+      role: "Staff Engineer",
+      sectorId: null,
+      stage: "interview",
+      closedReason: null,
+      jdExtract: null,
+      cvVersionId: null,
+      referralContactId: null,
+      nextAction: null,
+      savedAt: now,
+      appliedAt: now,
+      updatedAt: now,
+    });
+    await upsertRoleQuestions(
+      w.db,
+      "u1",
+      app.id,
+      [{ externalRef: "r1", round: "Hiring manager", interviewer: null, position: 1, competency: "System design", text: "How would you scale our ingestion pipeline?", short: null, lookFor: "trade-offs", context: null, source: null }],
+      now,
+    );
+    const s = await loadDrill(w, DAY, { applicationId: app.id });
+    expect(s.applicationId).toBe(app.id);
+    expect(s.applications).toEqual([{ id: app.id, company: "Acme", role: "Staff Engineer", questionCount: 1 }]);
+    expect(s.lesson.stages[3].questions[0]).toMatchObject({ source: "role", text: "How would you scale our ingestion pipeline?" });
   });
 });

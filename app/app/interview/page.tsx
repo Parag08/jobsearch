@@ -7,6 +7,8 @@ import { turnSettingsFromEnv } from "@/lib/interview/turn-taking";
 import { customQuestionMaxCharsFromEnv } from "@/lib/interview/custom-questions";
 import { listApplications } from "@/lib/repos/applications";
 import { listAnswers, listAttempts } from "@/lib/repos/answers";
+import { listDrillAttempts } from "@/lib/repos/drill";
+import { streak as drillStreak } from "@/lib/drill/progress";
 import { listProjects } from "@/lib/repos/projects";
 import { listModelAnswers } from "@/lib/repos/model-answers";
 import { listRolePlays } from "@/lib/repos/role-plays";
@@ -36,10 +38,13 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const { db, userId } = w;
   const env = await envFor(db, userId);
   const settings = fullInterviewSettingsFromEnv(env);
-  const [apps, companyQuestions, custom, answers, attempts, projects, modelAnswers, rolePlays, storedQuestions, fullSessions, quickSessions, cards, general] = await Promise.all([
-    listApplications(db, userId), listCompanyQuestions(db, userId), listCustomQuestions(db, userId), listAnswers(db, userId), listAttempts(db, userId), listProjects(db, userId), listModelAnswers(db, userId), listRolePlays(db, userId), listRoleQuestions(db, userId), listFullSessionSummaries(db, userId), listMockSessionSummaries(db, userId),
+  const [apps, companyQuestions, custom, answers, attempts, projects, modelAnswers, rolePlays, storedQuestions, fullSessions, quickSessions, drillAttempts, cards, general] = await Promise.all([
+    listApplications(db, userId), listCompanyQuestions(db, userId), listCustomQuestions(db, userId), listAnswers(db, userId), listAttempts(db, userId), listProjects(db, userId), listModelAnswers(db, userId), listRolePlays(db, userId), listRoleQuestions(db, userId), listFullSessionSummaries(db, userId), listMockSessionSummaries(db, userId), listDrillAttempts(db, userId),
     settings ? fullInterviewsFor(db, userId, settings) : Promise.resolve([]), settings ? generalInterviewCard(db, userId, settings) : Promise.resolve(null),
   ]);
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const drillStats = drillStreak(drillAttempts, todayUtc);
+  const drillTodayCount = drillAttempts.filter((a) => a.day === todayUtc).length;
   const liveApps = apps.filter((a) => a.closedReason === null);
   const questionApplications = Object.fromEntries(storedQuestions.map((q) => [`role:${q.id}`, q.applicationId]));
   // Shared templates remain available in each role's Prepare view. Never silently choose
@@ -87,15 +92,33 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const weak = weakestArea(attempts.filter((a) => openable.some((q) => q.id === a.questionId)));
   const weakQuestions = weak ? weak.questionIds.flatMap((id) => { const q = openable.find((x) => x.id === id); return q ? [q] : []; }) : [];
   return <PreparationWorkspace><div className={styles.workspace}>
-    <Link href="/app/interview/drill" className={`${ui.panel} ${styles.drillCard}`} data-prep-chrome="">
-      <span aria-hidden>🔥</span>
-      <span><b>Daily drill</b><br /><span className={ui.sub}>Four short stages, spoken. A fix after every answer, feedback after every stage.</span></span>
-      <span aria-hidden>›</span>
-    </Link>
+    <section className={styles.drillBanner} aria-label="Daily speaking drill" data-prep-chrome="">
+      <div className={styles.drillBannerLeft}>
+        <span className={styles.drillIcon} aria-hidden>🔥</span>
+        <div>
+          <div className={styles.drillTitleRow}>
+            <b>Daily speaking drill</b>
+            <span className={styles.drillMetaPill}>
+              {drillStats.days > 0 ? `${drillStats.days}-day streak` : "3–5 min · voice-first"}
+              {drillTodayCount > 0 ? ` · ${drillTodayCount} rep${drillTodayCount === 1 ? "" : "s"} today` : ""}
+            </span>
+          </div>
+          <p className={styles.drillSub}>Short spoken reps across Headline, Probe, Story &amp; Scenario — one fix after every answer.</p>
+        </div>
+      </div>
+      <div className={styles.drillBannerActions}>
+        <Link href="/app/interview/drill?size=5&start=mix" className={styles.drillPrimary}>Start 5-rep mix</Link>
+        <Link href="/app/interview/drill?size=3&start=mix" className={styles.drillGhost}>Quick 3</Link>
+        <Link href="/app/interview/drill" className={styles.drillGhost}>Customize</Link>
+      </div>
+    </section>
     <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={launchQuestions} paused={paused} unscoped={unscoped} />
     {weak && (!params.tab || params.tab === "behavioural") && !params.q && (
       <section className={`${ui.panel} ${styles.weak}`} aria-labelledby="weak-h" data-prep-chrome="">
-        <h2 id="weak-h">Work on {weak.dimension} next</h2>
+        <div className={styles.weakHead}>
+          <h2 id="weak-h">Work on {weak.dimension} next</h2>
+          <Link href="/app/interview/drill?size=3&start=mix" className={styles.weakDrillLink}>Drill this in 3 reps →</Link>
+        </div>
         <p className={ui.sub}>{DIMENSION_HELP[weak.dimension]}. Your lowest score: {outOfFive(weak.average)} on average over your last {weak.answers} questions.</p>
         <ul className={styles.weakList}>
           {weakQuestions.map((q) => (

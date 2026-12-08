@@ -116,24 +116,105 @@
 
 /* ---- weakest area ---- */
 .weak h2 { text-transform: none; }
+.weakHead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.weakDrillLink { font-size: .875rem; font-weight: 600; color: var(--accent-text); text-decoration: none; }
+.weakDrillLink:hover { text-decoration: underline; }
 .weakList { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
 
-/* The daily drill entry (docs/DRILL.md). */
-.drillCard {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
+/* The daily drill entry banner (docs/DRILL.md). */
+.drillBanner {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  text-decoration: none;
-  color: inherit;
-  font-size: 15px;
+  justify-content: space-between;
+  gap: 16px 20px;
+  padding: 18px 22px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
 }
 
-.drillCard > span:first-child {
-  font-size: 28px;
+.drillBannerLeft {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
 }
 
-.drillCard > span:last-child {
-  font-size: 24px;
+.drillIcon {
+  font-size: 26px;
+  line-height: 1;
+  flex: none;
+}
+
+.drillTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.drillTitleRow b {
+  font-size: 1rem;
+}
+
+.drillMetaPill {
+  font-size: .75rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+}
+
+.drillSub {
+  margin: 4px 0 0;
+  font-size: .85rem;
   color: var(--ink-soft);
+}
+
+.drillBannerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.drillPrimary,
+.drillGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.drillPrimary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.drillGhost {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.drillGhost:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+@media (max-width: 720px) {
+  .drillBanner { padding: 16px; }
+  .drillBannerActions { width: 100%; }
+  .drillBannerActions > a:first-child { flex: 1; text-align: center; }
 }

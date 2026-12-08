@@ -1,5 +1,6 @@
 import { inventedQuantities } from "./quantities";
 import { CHECK_LABELS, STAGES, type CheckKey, type DrillStage } from "./stages";
+import { TRACKS, templateFor, type DrillTrack } from "./tracks";
 
 /** Answers longer than this are cut before they reach the model (a 3-minute ramble is ~500 words). */
 export const MAX_TRANSCRIPT_CHARS = 6000;
@@ -14,6 +15,8 @@ export interface CheckInput {
   modelAnswer: string | null;
   /** The previous try at this question today, when this is a redo, and the fix it was given. */
   previous: { transcript: string; fix: string; score: number } | null;
+  /** Optional persona track so coaching fits the user's interview context. */
+  track?: DrillTrack;
 }
 
 export interface CheckResult {
@@ -35,10 +38,12 @@ const lengthNote = (stage: DrillStage, seconds: number | null): string => {
 /** One compact prompt per answer. The model judges structure only; code counts time and fillers. */
 export function buildCheckPrompt(i: CheckInput): string {
   const spec = STAGES[i.stage];
+  const track = i.track ?? "general";
   const checks = spec.checks.map((k) => `- "${k}": ${CHECK_LABELS[k]}`).join("\n");
   return [
     "You coach a candidate who knows their material but is not yet articulate in interviews. They answered out loud; this is the speech-to-text transcript, so ignore transcription slips and judge structure and clarity.",
-    `Stage: ${spec.name}. Target shape: ${spec.template}`,
+    track !== "general" ? `Coaching context (${TRACKS[track].name}): ${TRACKS[track].coachingHint}` : "",
+    `Stage: ${spec.name}. Target shape: ${templateFor(i.stage, track)}`,
     `Question: ${i.question}`,
     `Answer: """${i.transcript.slice(0, MAX_TRANSCRIPT_CHARS)}"""`,
     `${lengthNote(i.stage, i.seconds)} Filler words: ${i.fillers}.`,

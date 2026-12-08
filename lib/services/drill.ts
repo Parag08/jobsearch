@@ -2,23 +2,41 @@ import { GATEWAY_PREMIUM_MODEL } from "../adapters/vercel-gateway";
 import { parseJsonLoose } from "../adapters/llm-http";
 import { buildCheckPrompt, MAX_TRANSCRIPT_CHARS, parseCheck } from "../drill/check";
 import { buildLesson, type DrillQuestion, type Lesson } from "../drill/plan";
-import { myDrillQuestions, STARTERS } from "../drill/pool";
+import { myDrillQuestions, roleDrillQuestions } from "../drill/pool";
 import { stageProgress, streak, week, xpFor, type DrillAttempt, type StageProgress } from "../drill/progress";
 import { buildReviewPrompt, parseReview, reviewNumbers, rulesReview, type StageReview } from "../drill/review";
 import { DRILL_STAGES, STAGES, type DrillStage } from "../drill/stages";
+import { findTrackStarter, isDrillTrack, TRACKS, type DrillTrack } from "../drill/tracks";
 import { fillerReport } from "../interview/voice";
+import { listApplications } from "../repos/applications";
 import { listCustomQuestions } from "../repos/custom-questions";
 import { getStageReview, listDrillAttempts, listStageReviews, putStageReview, saveDrillAttempt } from "../repos/drill";
 import { listModelAnswers } from "../repos/model-answers";
+import { listRoleQuestions } from "../repos/role-questions";
 import { logTokens } from "../repos/token-ledger";
 import { estimateTokens } from "../token-meter";
 import { aiReady, aiWrite, type AiCaller } from "./ai-write";
 
 type Env = Record<string, string | undefined>;
 
+export interface DrillApplication {
+  id: string;
+  company: string;
+  role: string;
+  questionCount: number;
+}
+
+export interface LoadDrillOptions {
+  track?: DrillTrack;
+  applicationId?: string | null;
+}
+
 /** Everything the drill page needs, loaded in one go. */
 export interface DrillState {
   day: string;
+  track: DrillTrack;
+  applicationId: string | null;
+  applications: DrillApplication[];
   lesson: Lesson;
   attempts: DrillAttempt[];
   reviews: StageReview[];
@@ -42,24 +60,75 @@ export function acceptDay(day: unknown, now = new Date()): string | null {
   return Number.isFinite(t) && Math.abs(t - now.getTime()) <= 36 * 3600 * 1000 ? day : null;
 }
 
-async function pool(w: AiCaller): Promise<DrillQuestion[]> {
-  const [custom, models] = await Promise.all([listCustomQuestions(w.db, w.userId), listModelAnswers(w.db, w.userId)]);
-  return myDrillQuestions(custom, models);
+async function pool(w: AiCaller, applicationId?: string | null): Promise<{ mine: DrillQuestion[]; roleQs: DrillQuestion[]; allRoleQs: DrillQuestion[] }> {
+  const [custom, models, storedRole] = await Promise.all([
+    listCustomQuestions(w.db, w.userId),
+    listModelAnswers(w.db, w.userId),
+    listRoleQuestions(w.db, w.userId),
+  ]);
+  const mine = myDrillQuestions(custom, models);
+  const mapRole = (rows: typeof storedRole) =>
+    roleDrillQuestions(
+      rows.map((r) => ({ id: r.id, text: r.text, group: r.competency || r.round })),
+      models,
+    );
+  const scopedRows = applicationId ? storedRole.filter((r) => r.applicationId === applicationId) : [];
+  return {
+    mine,
+    roleQs: mapRole(scopedRows),
+    allRoleQs: mapRole(storedRole),
+  };
 }
 
-export async function loadDrill(w: AiCaller, day: string): Promise<DrillState> {
-  const [mine, attempts, reviews] = await Promise.all([pool(w), listDrillAttempts(w.db, w.userId), listStageReviews(w.db, w.userId, day)]);
-  const lesson = buildLesson(mine, STARTERS, attempts, day);
-  const poolIds = Object.fromEntries(DRILL_STAGES.map((s) => [s, (mine.some((q) => q.stage === s) ? mine : STARTERS).filter((q) => q.stage === s).map((q) => q.id)])) as Record<DrillStage, string[]>;
+export async function loadDrill(w: AiCaller, day: string, options: LoadDrillOptions = {}): Promise<DrillState> {
+  const track: DrillTrack = isDrillTrack(options.track) ? options.track : "general";
+  const [apps, storedRole, attempts, reviews, custom, models] = await Promise.all([
+    listApplications(w.db, w.userId),
+    listRoleQuestions(w.db, w.userId),
+    listDrillAttempts(w.db, w.userId),
+    listStageReviews(w.db, w.userId, day),
+    listCustomQuestions(w.db, w.userId),
+    listModelAnswers(w.db, w.userId),
+  ]);
+
+  const liveApps = apps.filter((a) => a.closedReason === null);
+  const applications: DrillApplication[] = liveApps.map((a) => ({
+    id: a.id,
+    company: a.company,
+    role: a.role,
+    questionCount: storedRole.filter((r) => r.applicationId === a.id).length,
+  }));
+
+  const activeAppId = options.applicationId && liveApps.some((a) => a.id === options.applicationId) ? options.applicationId : null;
+  const mine = myDrillQuestions(custom, models);
+  const scopedRoleQs = activeAppId
+    ? roleDrillQuestions(
+        storedRole.filter((r) => r.applicationId === activeAppId).map((r) => ({ id: r.id, text: r.text, group: r.competency || r.round })),
+        models,
+      )
+    : [];
+
+  // When scoped to an application, its prepared role questions take priority for the stages they cover,
+  // complemented by the user's own drill-tagged questions and the selected track's starters.
+  const personal = activeAppId ? [...scopedRoleQs, ...mine] : mine;
+  const starters = TRACKS[track].starters;
+  const lesson = buildLesson(personal, starters, attempts, day);
+  const poolIds = Object.fromEntries(
+    DRILL_STAGES.map((s) => [s, (personal.some((q) => q.stage === s) ? personal : starters).filter((q) => q.stage === s).map((q) => q.id)]),
+  ) as Record<DrillStage, string[]>;
+
   return {
     day,
+    track,
+    applicationId: activeAppId,
+    applications,
     lesson,
     attempts,
     reviews,
     progress: stageProgress(attempts, poolIds),
     streak: streak(attempts, day),
     week: week(attempts, day),
-    usingStarters: DRILL_STAGES.some((s) => !mine.some((q) => q.stage === s)),
+    usingStarters: DRILL_STAGES.some((s) => !personal.some((q) => q.stage === s)),
     aiReady: aiReady(w),
   };
 }
@@ -69,6 +138,8 @@ export interface CheckRequest {
   questionId: string;
   transcript: string;
   seconds: number | null;
+  track?: DrillTrack;
+  applicationId?: string | null;
 }
 
 export type CheckOutcome = { attempt: DrillAttempt; progressNote: string } | { error: string };
@@ -78,12 +149,14 @@ export async function checkDrillAnswer(w: AiCaller, req: CheckRequest, env: Env)
   const transcript = req.transcript.trim().replace(/\s+/g, " ").slice(0, MAX_TRANSCRIPT_CHARS);
   if (transcript.split(" ").length < 2) return { error: "Say a little more, then check." };
   if (!aiReady(w)) return { error: "No AI provider is set up, so answers can't be checked." };
-  const [mine, all] = await Promise.all([pool(w), listDrillAttempts(w.db, w.userId)]);
+  const track: DrillTrack = isDrillTrack(req.track) ? req.track : "general";
+  const [{ mine, allRoleQs }, all] = await Promise.all([pool(w, req.applicationId), listDrillAttempts(w.db, w.userId)]);
   const today = all.filter((a) => a.day === req.day && a.questionId === req.questionId);
   // A question answered earlier today can be retried even if it has since left the pool.
   const earlier = today[0];
   const question: DrillQuestion | undefined =
-    [...mine, ...STARTERS].find((q) => q.id === req.questionId) ??
+    [...mine, ...allRoleQs].find((q) => q.id === req.questionId) ??
+    findTrackStarter(req.questionId) ??
     (earlier ? { id: earlier.questionId, stage: earlier.stage, text: earlier.question, modelAnswer: null, source: "mine" } : undefined);
   if (!question) return { error: "That question is no longer in your drill." };
   const seconds = req.seconds === null ? null : Math.max(0, Math.min(3600, Math.round(req.seconds)));
@@ -98,6 +171,7 @@ export async function checkDrillAnswer(w: AiCaller, req: CheckRequest, env: Env)
     fillers,
     modelAnswer: question.modelAnswer,
     previous: prev ? { transcript: prev.transcript, fix: prev.fix, score: prev.score } : null,
+    track,
   });
   const model = env.AI_GATEWAY_PREMIUM_MODEL ?? GATEWAY_PREMIUM_MODEL;
   let result;

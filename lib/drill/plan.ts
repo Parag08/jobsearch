@@ -1,13 +1,20 @@
 import type { DrillAttempt } from "./progress";
 import { DRILL_STAGES, STAGES, type DrillStage } from "./stages";
 
-/** A question the drill can ask: the user's own (tagged `drill:<stage>`) or a starter one. */
+/** A question the drill can ask: the user's own (tagged `drill:<stage>`), a role's prepared question, or a starter one. */
 export interface DrillQuestion {
   id: string;
   stage: DrillStage;
   text: string;
   modelAnswer: string | null;
-  source: "mine" | "starter";
+  source: "mine" | "role" | "starter";
+}
+
+export type MixSize = 3 | 5 | 10;
+
+export interface MixItem {
+  stage: DrillStage;
+  question: DrillQuestion;
 }
 
 export interface LessonStage {
@@ -83,4 +90,52 @@ const snapshot = (a: DrillAttempt): DrillQuestion => ({
 /** The next unanswered question of a stage, or null. */
 export function nextQuestion(stage: LessonStage): DrillQuestion | null {
   return stage.questions.find((q) => !stage.answered.includes(q.id)) ?? null;
+}
+
+const MIX_QUOTAS: Record<MixSize, Record<DrillStage, number>> = {
+  3: { headline: 1, probe: 1, story: 1, scenario: 0 },
+  5: { headline: 2, probe: 1, story: 1, scenario: 1 },
+  10: { headline: 4, probe: 3, story: 2, scenario: 1 },
+};
+
+/**
+ * A balanced cross-stage session of `size` questions (3, 5, or 10).
+ * Prioritizes unanswered questions in each stage; if a stage has fewer unanswered questions
+ * than its quota, spills remaining slots to other stages with unanswered questions, and
+ * falls back to already-answered questions only when the whole day is complete.
+ */
+export function buildQuickMix(lesson: Lesson, size: MixSize): MixItem[] {
+  const quota = MIX_QUOTAS[size];
+  const picked: MixItem[] = [];
+  const used = new Set<string>();
+
+  const takeFrom = (stage: LessonStage, count: number, includeAnswered: boolean) => {
+    let added = 0;
+    for (const q of stage.questions) {
+      if (added >= count) break;
+      if (used.has(q.id)) continue;
+      if (!includeAnswered && stage.answered.includes(q.id)) continue;
+      picked.push({ stage: stage.stage, question: q });
+      used.add(q.id);
+      added++;
+    }
+  };
+
+  // Pass 1: fill each stage's quota with unanswered questions.
+  for (const st of lesson.stages) takeFrom(st, quota[st.stage], false);
+  // Pass 2: if short, fill remaining slots with any other unanswered questions.
+  if (picked.length < size) {
+    for (const st of lesson.stages) {
+      if (picked.length >= size) break;
+      takeFrom(st, size - picked.length, false);
+    }
+  }
+  // Pass 3: if the day is already complete, allow re-drilling across stages.
+  if (picked.length < size) {
+    for (const st of lesson.stages) {
+      if (picked.length >= size) break;
+      takeFrom(st, Math.max(1, quota[st.stage]), true);
+    }
+  }
+  return picked.slice(0, size);
 }
