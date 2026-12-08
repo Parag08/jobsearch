@@ -1,0 +1,21 @@
+{
+  "note": "Starter questions for the daily drill (docs/DRILL.md). Generic on purpose: a user's own questions, tagged drill:<stage>, replace a stage's starters as soon as they add one.",
+  "questions": [
+    { "id": "h1", "stage": "headline", "text": "In one sentence: what do you do?" },
+    { "id": "h2", "stage": "headline", "text": "In one sentence: why are you looking for a new role now?" },
+    { "id": "h3", "stage": "headline", "text": "In one sentence: what is your biggest strength?" },
+    { "id": "h4", "stage": "headline", "text": "In one sentence: what result are you proudest of?" },
+    { "id": "h5", "stage": "headline", "text": "In one sentence: why this kind of role?" },
+    { "id": "h6", "stage": "headline", "text": "In one sentence: what would your last manager say you should improve?" },
+    { "id": "p1", "stage": "probe", "text": "What did you personally do, as opposed to the team?" },
+    { "id": "p2", "stage": "probe", "text": "What alternative did you reject, and why?" },
+    { "id": "p3", "stage": "probe", "text": "How did you know it worked?" },
+    { "id": "p4", "stage": "probe", "text": "What would you do differently next time?" },
+    { "id": "s1", "stage": "story", "text": "Tell me about your most significant achievement." },
+    { "id": "s2", "stage": "story", "text": "Tell me about a time you disagreed with another team." },
+    { "id": "s3", "stage": "story", "text": "Tell me about a time something you owned went wrong." },
+    { "id": "c1", "stage": "scenario", "text": "A customer's pilot went well, but a month later their team isn't using the tool. What do you do?" },
+    { "id": "c2", "stage": "scenario", "text": "Your largest customer wants a feature that isn't on the roadmap. What do you do?" },
+    { "id": "c3", "stage": "scenario", "text": "Two teams you depend on disagree about who owns a piece of work. How do you handle it?" }
+  ]
+}

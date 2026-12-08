@@ -17,6 +17,8 @@
 -- ============================================================================
 
 -- ---- teardown (full replace, no live data yet) -----------------------------
+drop table if exists interview_drill_reviews cascade;
+drop table if exists interview_drill_attempts cascade;
 drop table if exists application_outcomes cascade;
 drop table if exists oauth_codes cascade;
 drop table if exists oauth_clients cascade;
@@ -1090,6 +1092,45 @@ create policy "own rows" on application_outcomes for all
     user_id = auth.uid()
     and exists (select 1 from applications a where a.id = application_id and a.user_id = auth.uid())
   );
+
+-- The daily speaking drill (migration 0032, docs/DRILL.md): checked answers and stage reviews.
+create table interview_drill_attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles (user_id) on delete cascade,
+  day date not null,
+  stage text not null check (stage in ('headline', 'probe', 'story', 'scenario')),
+  question_id text not null check (char_length(question_id) between 1 and 200),
+  question text not null check (char_length(question) between 1 and 2000),
+  attempt smallint not null check (attempt between 1 and 50),
+  transcript text not null check (char_length(transcript) between 1 and 8000),
+  seconds integer check (seconds is null or seconds between 0 and 3600),
+  words integer not null default 0,
+  fillers integer not null default 0,
+  checks jsonb not null default '[]',
+  score smallint not null check (score between 1 and 5),
+  fix text not null default '' check (char_length(fix) <= 400),
+  rewrite text check (rewrite is null or char_length(rewrite) <= 3000),
+  progress text not null default '' check (char_length(progress) <= 400),
+  xp integer not null default 0 check (xp between 0 and 100),
+  model text not null default '',
+  created_at timestamptz not null default now()
+);
+create index interview_drill_attempts_user_day on interview_drill_attempts (user_id, day desc, created_at);
+
+create table interview_drill_reviews (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles (user_id) on delete cascade,
+  day date not null,
+  stage text not null check (stage in ('headline', 'probe', 'story', 'scenario')),
+  review jsonb not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, day, stage)
+);
+
+alter table interview_drill_attempts enable row level security;
+alter table interview_drill_reviews enable row level security;
+create policy "own rows" on interview_drill_attempts for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own rows" on interview_drill_reviews for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- OAuth sign-in for the MCP endpoint (migration 0029). Written only through the three functions below.
 create table if not exists public.oauth_clients (
