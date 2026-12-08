@@ -401,20 +401,6 @@ function QuestionWorkspace({
   );
 }
 
-/**
- * The notes disclosure. Opens on its own when the question has no model answer yet, since
- * the way to one runs through your notes ("Rewrite as model answer"). After that it is
- * yours to open and close: a model answer arriving does not snap it shut.
- */
-function NotesDisclosure({ openFirst, children }: { openFirst: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(openFirst);
-  return (
-    <details className={ui.reveal} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      {children}
-    </details>
-  );
-}
-
 /** Type any question; it joins "My own" and is practised and scored like a bank question. */
 function AddQuestion({ maxChars, onAdded }: { maxChars: number; onAdded: (id: string) => void }) {
   const [state, add, adding] = useActionState<AddQuestionState | null, FormData>(addCustomQuestionAction, null);

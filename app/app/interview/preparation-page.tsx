@@ -66,8 +66,6 @@ const url = (p: Record<string, string | undefined>) => {
   return `/app/interview?${sp.toString()}`;
 };
 
-const KIND_LINE: Record<PrepEntry["kind"], string> = { round: "", consulting: "Case and fit", job: "From the job ad" };
-
 export default async function Interview({ searchParams, embedded = false }: { searchParams: Promise<Params>; embedded?: boolean }) {
   const w = await getWorkspace();
   if (!w) redirect("/signin");
