@@ -109,11 +109,9 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   const [typing, setTyping] = useState(true);
   const typingRef = useRef(true);
   const [caption, setCaption] = useState<{ who: "Interviewer" | "You"; text: string } | null>(null);
-  const [micLevel, setMicLevel] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [clock, setClock] = useState(0);
   const clockRef = useRef(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   /** Ended before there was enough to score: say so, offer a retry - no error loop. */
   const [endedEarly, setEndedEarly] = useState(false);
   /** Discard asks once, on the call bar itself, before throwing the interview away. */
@@ -203,7 +201,6 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
         const last = [...(sessionRef.current?.turns ?? [])].reverse().find((t) => t.role === "interviewer");
         setCaption(last ? { who: "Interviewer", text: last.text } : null);
       }
-      setMicLevel(mic.current ? mic.current.level() : 0);
       if (startedAt && sessionRef.current?.status === "running" && !pausedRef.current) {
         clockRef.current = (Date.now() - startedAt) / 1000;
         setClock(clockRef.current);
@@ -283,7 +280,6 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
     voiceClock.current.timer = null;
     mic.current?.close();
     mic.current = null;
-    setMicLevel(0);
   }
 
   /** This answer's delivery, from the frames so far. Committed only once the answer is accepted. */
@@ -796,7 +792,6 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
   // ---- the room ----------------------------------------------------------------------
   const done = session.status === "done";
   const live = agentState({ ended: done && busy !== "feedback", busy: busy !== null, speaking, listening });
-  const followUps = session.turns.filter((t) => t.probe).length;
   const hasAnswer = Boolean(`${draft}${interim}`.trim());
 
   return (
