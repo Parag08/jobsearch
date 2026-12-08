@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { norm } from "@/lib/types";
-import { fitFamilies, fitRank, isTargetFit, matchesFamily, ROLE_NEED_LABEL, SPONSOR_LABEL, type HiringFit } from "@/lib/companies/hiring-fit";
+import { fitFamilies, fitRank, fitRating, isTargetFit, matchesFamily, ROLE_NEED_LABEL, SPONSOR_LABEL, type HiringFit } from "@/lib/companies/hiring-fit";
 import { toggleTargetCompany } from "../sourcing-actions";
 import { PendingButton, SourcingDialog } from "../sourcing-controls";
 import ui from "../ui.module.css";
@@ -20,7 +20,8 @@ export type CompanyListItem = {
 };
 
 function FitLine({ fit }: { fit: HiringFit }) {
-  const marks = <>{fit.roleFamily}: {ROLE_NEED_LABEL[fit.roleNeed]} · {SPONSOR_LABEL[fit.sponsorSignal]}
+  const rating = fitRating(fit)!;
+  const marks = <><span className={s.fitRating} title={rating.title} aria-label={`Fit rating ${rating.label}: ${rating.title}`}>{rating.label}</span> {fit.roleFamily}: {ROLE_NEED_LABEL[fit.roleNeed]} · {SPONSOR_LABEL[fit.sponsorSignal]}
     {fit.routeIn ? <> · Way in: {fit.routeIn}</> : null}</>;
   if (!fit.note) return <small className={s.fitLine}>{marks}</small>;
   return <details className={s.fitLine}>
@@ -36,7 +37,7 @@ export function CompanyList({ companies }: { companies: CompanyListItem[] }) {
   const families = fitFamilies(companies.filter((c) => isTargetFit(c.fit)).map((c) => c.fit));
   const inFamily = (c: CompanyListItem) => !family || (isTargetFit(c.fit) && matchesFamily(c.fit, family));
   const visible = companies.filter((c) => (!needsSetup || !c.connected) && inFamily(c) && norm(c.name).includes(norm(query)));
-  if (family) visible.sort((a, b) => fitRank(b.fit) - fitRank(a.fit) || a.name.localeCompare(b.name));
+  visible.sort((a, b) => fitRank(b.fit) - fitRank(a.fit) || a.name.localeCompare(b.name));
   const show = (next: { setup?: boolean; family?: string | null }) => { setNeedsSetup(next.setup ?? false); setFamily(next.family ?? null); };
   return (
     <section className={ui.panel} aria-label="All target companies">
