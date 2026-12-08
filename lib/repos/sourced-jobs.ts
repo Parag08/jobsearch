@@ -37,12 +37,6 @@ export async function listSourcedJobs(
   return rows.map(toSourcedJob);
 }
 
-export async function getSourcedJob(db: DbClient, userId: string, id: string): Promise<SourcedJob | null> {
-  const row = await oneOrNull(db.from("sourced_jobs").select(JOB_COLUMNS).eq("user_id", userId).eq("id", id).maybeSingle(),
-    "sourced_jobs", "get");
-  return row ? toSourcedJob(row) : null;
-}
-
 /** Every row with the fields retirement needs (lib/watchlist/retire.ts). */
 export async function listTrackedJobs(db: DbClient, userId: string): Promise<TrackedJob[]> {
   const rows = await manyByPage(db.from("sourced_jobs").select("id,source,external_id,company,sourcing_board_url,status,missed_refreshes")
