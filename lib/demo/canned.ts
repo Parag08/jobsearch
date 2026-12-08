@@ -24,6 +24,8 @@ export const CANNED_TASKS = [
   "role-play",
   "first-message",
   "cv-intake",
+  "drill-check",
+  "drill-review",
 ] as const;
 export type CannedTask = (typeof CANNED_TASKS)[number];
 
@@ -47,6 +49,9 @@ export interface CannedContext {
   modelAnswer?: string;
   /** model-answer: the written draft (the rewrite only reflows it, so no number is added). */
   draft?: string;
+  /** drill-check: the stage's check keys, and whether this is a redo. */
+  checkKeys?: string[];
+  redo?: boolean;
 }
 
 const CASE_LINES = [
@@ -180,6 +185,22 @@ export function cannedText(task: CannedTask, ctx: CannedContext): string {
       const probe = (ctx.candidates?.[0] ?? "result") as ProbeKind;
       return JSON.stringify({ probe, say: FOLLOW_UP_FALLBACK[probe] ?? FOLLOW_UP_FALLBACK.result });
     }
+    case "drill-check": {
+      const keys = ctx.checkKeys ?? [];
+      return JSON.stringify({
+        checks: keys.map((key, i) => ({ key, pass: ctx.redo ? true : i % 2 === 0, note: i % 2 === 0 || ctx.redo ? "Clear and direct." : "This part trailed off." })),
+        score: ctx.redo ? 4 : 3,
+        fix: "Say how many points you have before you make them, then end on one short so-what line.",
+        rewrite: "",
+        progress: ctx.redo ? "You said the count this time, and it was easier to follow." : "",
+      });
+    }
+    case "drill-review":
+      return JSON.stringify({
+        wentWell: "Your first sentences answered the question more often than not.",
+        pattern: "When an answer runs long, the ending fades instead of landing.",
+        focus: "In the next stage, finish every answer with one line that starts with \"So\", then stop.",
+      });
     case "mock-feedback": {
       const long = (ctx.words ?? 0) >= 150 ? 1 : 0;
       const probes = (ctx.probes ?? []).filter((p): p is ProbeKind => (PROBE_KINDS as readonly string[]).includes(p));

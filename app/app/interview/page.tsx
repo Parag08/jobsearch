@@ -87,6 +87,11 @@ export default async function Interview({ searchParams }: { searchParams: Promis
   const weak = weakestArea(attempts.filter((a) => openable.some((q) => q.id === a.questionId)));
   const weakQuestions = weak ? weak.questionIds.flatMap((id) => { const q = openable.find((x) => x.id === id); return q ? [q] : []; }) : [];
   return <PreparationWorkspace><div className={styles.workspace}>
+    <Link href="/app/interview/drill" className={`${ui.panel} ${styles.drillCard}`} data-prep-chrome="">
+      <span aria-hidden>🔥</span>
+      <span><b>Daily drill</b><br /><span className={ui.sub}>Four short stages, spoken. A fix after every answer, feedback after every stage.</span></span>
+      <span aria-hidden>›</span>
+    </Link>
     <DirectStart userId={userId} applications={liveApps.map(({ id, company, role }) => ({ id, company, role }))} cards={cards} general={general} maxTopics={settings?.maxTopics ?? 0} firstQuestion={plan?.topics[0]?.text ?? null} questions={launchQuestions} paused={paused} unscoped={unscoped} />
     {weak && (!params.tab || params.tab === "behavioural") && !params.q && (
       <section className={`${ui.panel} ${styles.weak}`} aria-labelledby="weak-h" data-prep-chrome="">

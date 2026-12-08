@@ -337,6 +337,8 @@ export interface RowMap {
   application_outcomes: ApplicationOutcomeRow;
   ai_calls: AiCallRow;
   interview_mock_sessions: InterviewMockSessionRow;
+  interview_drill_attempts: InterviewDrillAttemptRow;
+  interview_drill_reviews: InterviewDrillReviewRow;
 }
 
 /** One model call made for a user (migration 0025); written only by the take_ai_call function. */
@@ -945,4 +947,37 @@ export interface AgentActivityRow {
   target: string | null;
   ok: boolean;
   at: string;
+}
+
+/** One checked answer in the daily drill (migration 0032). `day` is the user's local date. */
+export interface InterviewDrillAttemptRow {
+  id: string;
+  user_id: string;
+  day: string;
+  stage: string;
+  question_id: string;
+  question: string;
+  attempt: number;
+  transcript: string;
+  seconds: number | null;
+  words: number;
+  fillers: number;
+  checks: unknown;
+  score: number;
+  fix: string;
+  rewrite: string | null;
+  progress: string;
+  xp: number;
+  model: string;
+  created_at?: string;
+}
+
+/** The feedback for one finished stage of one day's drill (migration 0032). */
+export interface InterviewDrillReviewRow {
+  id: string;
+  user_id: string;
+  day: string;
+  stage: string;
+  review: unknown;
+  created_at?: string;
 }
