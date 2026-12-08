@@ -7,7 +7,8 @@ import { DAILY_GOAL_XP, dayXp, XP_STAGE_BONUS, type DrillAttempt } from "@/lib/d
 import type { StageReview } from "@/lib/drill/review";
 import { CHECK_LABELS, DRILL_STAGES, STAGES, type DrillStage } from "@/lib/drill/stages";
 import type { DrillState } from "@/lib/services/drill";
-import { LANGS, recognitionCtor, speak, stopSpeaking, type SpeechRecognitionLike } from "../speech";
+import { Dictation } from "@/lib/drill/dictation";
+import { LANGS, recognitionCtor, speak, stopSpeaking } from "../speech";
 import { checkDrillAction, loadDrillAction, reviewStageAction } from "./actions";
 import s from "./drill.module.css";
 
@@ -43,6 +44,27 @@ export function DrillApp() {
     return "error" in r ? null : r;
   }, []);
 
+  const newDay = useCallback(() => {
+    setScreen({ kind: "home" });
+    void load();
+  }, [load]);
+
+  // Back on the app after midnight (phone unlocked, tab refocused): start the new day's lesson,
+  // unless a question is open - its check keeps the draft and says so.
+  const screenKind = screen.kind;
+  const day = state?.day;
+  useEffect(() => {
+    const onWake = () => {
+      if (document.visibilityState === "visible" && day && localDay() !== day && screenKind !== "question") newDay();
+    };
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", onWake);
+    return () => {
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", onWake);
+    };
+  }, [day, screenKind, newDay]);
+
   useEffect(() => {
     void load();
     try {
@@ -63,6 +85,7 @@ export function DrillApp() {
   const xpToday = dayXp(todays, completed);
 
   const openStage = (id: DrillStage) => {
+    if (localDay() !== state.day) return newDay();
     const st = stageOf(id);
     const q = nextQuestion(st);
     if (q) setScreen({ kind: "question", stage: id, question: q, result: null, progressNote: "" });
@@ -119,6 +142,7 @@ export function DrillApp() {
         onRetry={() => setScreen({ ...screen, result: null, progressNote: "" })}
         onContinue={() => onContinue(screen.stage)}
         onClose={() => setScreen({ kind: "home" })}
+        onNewDay={newDay}
       />
     );
   }
@@ -258,6 +282,7 @@ function QuestionScreen(props: {
   onRetry: () => void;
   onContinue: () => void;
   onClose: () => void;
+  onNewDay: () => void;
 }) {
   const { stage, question, result, lang } = props;
   const spec = STAGES[stage.stage];
@@ -269,17 +294,15 @@ function QuestionScreen(props: {
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [canListen, setCanListen] = useState(true);
-  const rec = useRef<SpeechRecognitionLike | null>(null);
-  const live = useRef(false);
+  const [rolledOver, setRolledOver] = useState(false);
+  const dict = useRef<Dictation | null>(null);
   const started = useRef(0);
-  const finalText = useRef("");
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
     return () => {
-      live.current = false;
-      rec.current?.stop();
+      dict.current?.cancel();
       if (tick.current) clearInterval(tick.current);
       stopSpeaking();
     };
@@ -299,66 +322,38 @@ function QuestionScreen(props: {
     if (!Ctor) return setTyping(true);
     stopSpeaking();
     setErr(null);
-    finalText.current = "";
     setText("");
     setInterim("");
     started.current = Date.now();
     setElapsed(0);
     tick.current = setInterval(() => setElapsed((Date.now() - started.current) / 1000), 250);
-    live.current = true;
-    const begin = () => {
-      const r = new Ctor();
-      r.lang = lang;
-      r.continuous = true;
-      r.interimResults = true;
-      r.onresult = (e) => {
-        let add = "";
-        let now = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const res = e.results[i];
-          if (res.isFinal) add += res[0].transcript;
-          else now += res[0].transcript;
-        }
-        if (add) finalText.current = `${finalText.current} ${add}`.trim();
-        setText(finalText.current);
+    const d = new Dictation(
+      Ctor,
+      lang,
+      (finalText, now) => {
+        setText(finalText);
         setInterim(now);
-      };
-      r.onerror = (e) => {
-        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-          live.current = false;
-          setErr("The microphone is blocked. Allow it for this site, or type your answer.");
-        }
-      };
-      // Phones end recognition after a pause; keep listening until Done.
-      r.onend = () => {
-        if (live.current) {
-          try { begin(); } catch { /* already started */ }
-        }
-      };
-      rec.current = r;
-      r.start();
-    };
+      },
+      () => setErr("The microphone is blocked. Allow it for this site, or type your answer."),
+    );
+    dict.current = d;
     try {
-      begin();
+      d.start();
       setRecording(true);
     } catch {
       setTyping(true);
     }
   };
 
-  const stopRec = (): string => {
-    live.current = false;
-    rec.current?.stop();
-    if (tick.current) clearInterval(tick.current);
-    setRecording(false);
-    const all = `${finalText.current} ${interim}`.trim();
-    setText(all);
-    setInterim("");
-    return all;
-  };
-
   const check = async (answer: string, seconds: number | null) => {
     if (answer.trim().split(/\s+/).length < 2) return setErr("I didn't catch enough. Try again, or type it.");
+    // A lesson left open overnight belongs to yesterday: never file today's answer under it.
+    if (localDay() !== props.day) {
+      setText(answer);
+      setTyping(true);
+      setRolledOver(true);
+      return setErr("It's a new day, so this lesson has closed. Your answer is kept below: copy it if you want it, then start today's lesson.");
+    }
     setChecking(true);
     setErr(null);
     const r = await checkDrillAction({ day: props.day, questionId: question.id, transcript: answer, seconds });
@@ -367,10 +362,18 @@ function QuestionScreen(props: {
     props.onChecked(r.attempt, r.progressNote);
   };
 
-  const done = () => {
-    const secs = (Date.now() - started.current) / 1000;
-    const all = stopRec();
-    void check(all, Math.round(secs));
+  const done = async () => {
+    // The tap ends the timing; the text waits for the recognizer's last words.
+    const secs = Math.round((Date.now() - started.current) / 1000);
+    if (tick.current) clearInterval(tick.current);
+    setRecording(false);
+    setChecking(true);
+    const all = (await dict.current?.finish()) ?? text;
+    dict.current = null;
+    setText(all);
+    setInterim("");
+    setChecking(false);
+    void check(all, secs);
   };
 
   const [lo, hi] = spec.seconds;
@@ -420,13 +423,15 @@ function QuestionScreen(props: {
 
       {!result ? (
         <footer className={s.focusFoot}>
-          {typing ? (
+          {rolledOver ? (
+            <button className={s.primary} onClick={props.onNewDay}>Start today's lesson</button>
+          ) : typing ? (
             <>
               <button className={s.primary} disabled={checking} onClick={() => void check(text, null)}>Check</button>
               {canListen && <button className={s.link} onClick={() => { setTyping(false); setText(""); }}>Use the mic instead</button>}
             </>
           ) : recording ? (
-            <button className={s.micBtn} data-on="" onClick={done} aria-label="Done, check my answer">■<span>Done</span></button>
+            <button className={s.micBtn} data-on="" onClick={() => void done()} aria-label="Done, check my answer">■<span>Done</span></button>
           ) : (
             <>
               <button className={s.micBtn} disabled={checking} onClick={startRec} aria-label="Start answering">🎤<span>{checking ? "…" : "Tap and answer"}</span></button>

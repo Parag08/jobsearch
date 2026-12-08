@@ -62,3 +62,15 @@ describe("drill service", () => {
     expect((await loadDrill(w, DAY)).reviews).toHaveLength(1);
   });
 });
+
+describe("drill service after the pool changes", () => {
+  it("lets the user retry a question answered today after it left the pool", async () => {
+    const w = caller();
+    await checkDrillAnswer(w, { day: DAY, questionId: "drill-starter:h1", transcript: "I build migration products for customers.", seconds: 6 }, {});
+    await upsertCustomQuestion(w.db, "u1", { externalRef: "x", text: "Mine", tag: "drill:headline" });
+    const s = await loadDrill(w, DAY);
+    expect(s.lesson.stages[0].questions.map((q) => q.id)).toContain("drill-starter:h1");
+    const redo = await checkDrillAnswer(w, { day: DAY, questionId: "drill-starter:h1", transcript: "I build migration products, so customers move safely.", seconds: 7 }, {});
+    expect(redo).toHaveProperty("attempt.attempt", 2);
+  });
+});

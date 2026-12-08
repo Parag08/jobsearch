@@ -15,9 +15,9 @@ Four stages, in order, each one answer shape (`lib/drill/stages.ts`):
 | Story | the user's stories, result first, right numbers | 60–90 s | 2 | result, count, facts, land |
 | Scenario | structured thinking on a customer problem | 60–90 s | 1 | headline, count, risk, land |
 
-Per question: speak (browser dictation, restarted after phone pauses; or type) → one model call
+Per question: speak (`lib/drill/dictation.ts`: browser dictation, restarted after phone pauses; Done waits up to 1.5 s for the recognizer's last words before checking; or type) → one model call
 checks the transcript (`lib/drill/check.ts`) → score 1–5, the stage's checks, **one fix**, a
-restructured version from the user's own words (dropped if it states a number they didn't say) →
+restructured version from the user's own words (dropped if it states a quantity they didn't say: `lib/drill/quantities.ts` compares values, so 10k = ten thousand but not 10 million, and catches spelled-out numbers except counts like "two reasons") →
 "Try again with the fix" or "Continue". When every question of a stage has an answer, the stage
 feedback (`lib/drill/review.ts`) shows: rules (average of best tries, redos that improved, most-missed
 check) plus one model call for what went well / the pattern / the focus for the next stage. Saved, so
@@ -30,7 +30,9 @@ answer from `interview_model_answers`) replace that stage's starters
 (`data/interview/drill-starters.json`, generic on purpose). Agents add them with MCP
 `add_custom_question` + `set_model_answer`. Lesson order (`lib/drill/plan.ts`): today's answered
 questions stay; the rest are never-asked first, then lowest latest score, then longest ago - using
-answers before today only, so it is stable through the day.
+answers before today only, so it is stable through the day. Questions answered today stay in the lesson even if the pool changed since (a first own question replaces the starters); a gone question is rebuilt from its answer's snapshot and can still be retried.
+
+A lesson is one local day. The page reloads the lesson when it comes back on a new day, and a question left open overnight refuses to check (keeping the draft) and offers today's lesson, so an answer is never filed under yesterday.
 
 ## Progress (`lib/drill/progress.ts`)
 

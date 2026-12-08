@@ -78,12 +78,16 @@ export async function checkDrillAnswer(w: AiCaller, req: CheckRequest, env: Env)
   const transcript = req.transcript.trim().replace(/\s+/g, " ").slice(0, MAX_TRANSCRIPT_CHARS);
   if (transcript.split(" ").length < 2) return { error: "Say a little more, then check." };
   if (!aiReady(w)) return { error: "No AI provider is set up, so answers can't be checked." };
-  const mine = await pool(w);
-  const question = [...mine, ...STARTERS].find((q) => q.id === req.questionId);
+  const [mine, all] = await Promise.all([pool(w), listDrillAttempts(w.db, w.userId)]);
+  const today = all.filter((a) => a.day === req.day && a.questionId === req.questionId);
+  // A question answered earlier today can be retried even if it has since left the pool.
+  const earlier = today[0];
+  const question: DrillQuestion | undefined =
+    [...mine, ...STARTERS].find((q) => q.id === req.questionId) ??
+    (earlier ? { id: earlier.questionId, stage: earlier.stage, text: earlier.question, modelAnswer: null, source: "mine" } : undefined);
   if (!question) return { error: "That question is no longer in your drill." };
   const seconds = req.seconds === null ? null : Math.max(0, Math.min(3600, Math.round(req.seconds)));
 
-  const today = (await listDrillAttempts(w.db, w.userId)).filter((a) => a.day === req.day && a.questionId === question.id);
   const prev = today[today.length - 1] ?? null;
   const fillers = fillerReport(transcript).total;
   const prompt = buildCheckPrompt({

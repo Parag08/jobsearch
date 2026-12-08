@@ -48,9 +48,12 @@ export function buildLesson(mine: DrillQuestion[], starters: DrillQuestion[], at
 
   const stages = DRILL_STAGES.map((stage): LessonStage => {
     const pool = stagePool(stage, mine, starters);
-    const want = Math.min(STAGES[stage].questions, pool.length);
-    const answeredIds = [...new Set(todays.filter((a) => a.stage === stage).map((a) => a.questionId))];
-    const kept = answeredIds.flatMap((id) => pool.filter((q) => q.id === id));
+    const stageToday = todays.filter((a) => a.stage === stage);
+    const answeredIds = [...new Set(stageToday.map((a) => a.questionId))];
+    // Today's answered questions stay even when the pool changed since (a first question of the
+    // user's own replaces the starters): from any source, else rebuilt from the answer's snapshot.
+    const known = [...mine, ...starters];
+    const kept = answeredIds.map((id): DrillQuestion => known.find((q) => q.id === id) ?? snapshot(stageToday.find((a) => a.questionId === id)!));
     const rest = pool
       .filter((q) => !answeredIds.includes(q.id))
       .map((q, i) => ({ q, i, l: latest.get(q.id) }))
@@ -61,13 +64,21 @@ export function buildLesson(mine: DrillQuestion[], starters: DrillQuestion[], at
         return a.i - b.i;
       })
       .map((x) => x.q);
-    const questions = [...kept, ...rest].slice(0, Math.max(want, kept.length));
+    const questions = [...kept, ...rest].slice(0, Math.max(STAGES[stage].questions, kept.length));
     const answered = questions.filter((q) => answeredIds.includes(q.id)).map((q) => q.id);
     return { stage, questions, answered, complete: questions.length > 0 && answered.length >= questions.length };
   });
   const current = stages.find((s) => !s.complete && s.questions.length > 0)?.stage ?? null;
   return { day: today, stages, current };
 }
+
+const snapshot = (a: DrillAttempt): DrillQuestion => ({
+  id: a.questionId,
+  stage: a.stage,
+  text: a.question,
+  modelAnswer: null,
+  source: a.questionId.startsWith("custom:") ? "mine" : "starter",
+});
 
 /** The next unanswered question of a stage, or null. */
 export function nextQuestion(stage: LessonStage): DrillQuestion | null {

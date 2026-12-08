@@ -1,3 +1,4 @@
+import { inventedQuantities } from "./quantities";
 import { CHECK_LABELS, STAGES, type CheckKey, type DrillStage } from "./stages";
 
 /** Answers longer than this are cut before they reach the model (a 3-minute ramble is ~500 words). */
@@ -54,13 +55,9 @@ export function buildCheckPrompt(i: CheckInput): string {
     .join("\n\n");
 }
 
-const NUMBER = /\d[\d,.]*/g;
-const digits = (s: string) => new Set((s.match(NUMBER) ?? []).map((n) => n.replace(/[,.]$/, "").replace(/,/g, "")));
-
-/** A rewrite that states a number the candidate never said is dropped: it would teach them a wrong fact. */
+/** A rewrite that states a quantity the candidate never said is dropped: it would teach them a wrong fact. */
 export function rewriteIsGrounded(rewrite: string, transcript: string): boolean {
-  const said = digits(transcript);
-  return [...digits(rewrite)].every((n) => said.has(n));
+  return inventedQuantities(rewrite, transcript).length === 0;
 }
 
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");

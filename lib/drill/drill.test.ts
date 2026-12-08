@@ -202,3 +202,49 @@ describe("pool", async () => {
     expect(mine).toEqual([{ id: "custom:1", stage: "probe", text: "Why?", modelAnswer: "Because.", source: "mine" }]);
   });
 });
+
+describe("quantities guard", async () => {
+  const { inventedQuantities, quantities } = await import("./quantities");
+  it("treats equivalent formats as the same quantity", () => {
+    expect([...quantities("10,000 users")]).toEqual(["10000"]);
+    expect(inventedQuantities("about 10k users", "ten thousand users")).toEqual([]);
+    expect(inventedQuantities("$1M in recurring revenue", "one million dollars of recurring revenue")).toEqual([]);
+    expect(inventedQuantities("30% lower costs", "costs down 30 percent")).toEqual([]);
+  });
+  it("rejects a changed scale", () => {
+    expect(inventedQuantities("10 million users", "10 thousand users")).toEqual(["10000000"]);
+  });
+  it("rejects a new spelled-out quantity", () => {
+    expect(inventedQuantities("It took six weeks.", "it took a while")).toEqual(["6"]);
+    expect(rewriteIsGrounded("We shipped in 2023.", "we shipped last year")).toBe(false);
+  });
+  it("allows the counts a restructure adds, and a bare one", () => {
+    expect(inventedQuantities("Two reasons. First, testing. The one thing I'd change is scope.", "testing and scope")).toEqual([]);
+    expect(inventedQuantities("Three steps: plan, build, ship.", "plan build ship")).toEqual([]);
+  });
+});
+
+describe("lesson after the pool changes", () => {
+  const starters = ["h1", "h2", "h3", "h4", "h5"].map((id) => q(`drill-starter:${id}`, "headline", "starter"));
+  const answer = (id: string) => att({ questionId: `drill-starter:${id}`, day: "2026-12-08", stage: "headline", createdAt: `2026-12-08T01:0${id.slice(1)}:00Z` });
+
+  it("keeps a finished starter stage complete when the user adds their first own question", () => {
+    const today = ["h1", "h2", "h3", "h4"].map(answer);
+    const lesson = buildLesson([q("custom:1", "headline")], starters, today, "2026-12-08");
+    expect(lesson.stages[0].complete).toBe(true);
+    expect(lesson.stages[0].questions).toHaveLength(4);
+  });
+
+  it("keeps a partly done stage's answers and fills the rest from the new pool", () => {
+    const lesson = buildLesson([q("custom:1", "headline")], starters, ["h1", "h2"].map(answer), "2026-12-08");
+    expect(lesson.stages[0].questions.map((x) => x.id)).toEqual(["drill-starter:h1", "drill-starter:h2", "custom:1"]);
+    expect(lesson.stages[0].complete).toBe(false);
+  });
+
+  it("rebuilds a question from its answer when it is in no pool any more", () => {
+    const gone = att({ questionId: "custom:deleted", question: "Old question", day: "2026-12-08", stage: "headline" });
+    const lesson = buildLesson([], [], [gone], "2026-12-08");
+    expect(lesson.stages[0].questions[0]).toMatchObject({ id: "custom:deleted", text: "Old question", source: "mine" });
+    expect(lesson.stages[0].complete).toBe(true);
+  });
+});
