@@ -1,5 +1,5 @@
 import { WatchlistEntrySchema, type NewWatchlistEntry, type WatchlistEntry } from "../watchlist/types";
-import { manyByPage, many, one, RepoError, type DbClient } from "./db";
+import { manyByPage, one, RepoError, type DbClient } from "./db";
 import type { WatchlistRow } from "./rows";
 
 export type { WatchlistRow };

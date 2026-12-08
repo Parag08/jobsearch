@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { appLink, expect, test } from "./demo";
+import { expect, test } from "./demo";
 
 async function openPractice(page: Page) {
   await page.goto("/app/interview?view=prepare&prep=general");
