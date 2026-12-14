@@ -45,6 +45,15 @@ test("architecture walkthrough switches flow and advances the selected step", as
   await expect(page.getByRole("heading", { name: "Every part, by layer" })).toBeVisible();
 });
 
+test("the process map marks weakest-area practice as available", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Improve/ }).click();
+
+  const step = page.locator("#process-detail").getByRole("listitem").filter({ hasText: "Drill your weakest area" });
+  await expect(step).toBeVisible();
+  await expect(step).not.toHaveAttribute("data-coming");
+});
+
 test("an unknown page offers a route back to the start", async ({ page }) => {
   const response = await page.goto("/no-such-jobsearch-screen");
   expect(response?.status()).toBe(404);
