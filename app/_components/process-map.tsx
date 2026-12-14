@@ -87,7 +87,7 @@ const IMPROVE: Stage = {
     { name: "Log what happened", detail: "Close the application at the stage it reached. Closed is grey, never red.", kind: "you" },
     { name: "Find the pattern", detail: "Read across every outcome to see where applications stall - CV, screen, case or fit.", kind: "ai", coming: true },
     { name: "Get improvement pointers", detail: "Concrete changes to your CV, stories or case approach, drawn from that pattern.", kind: "ai", coming: true },
-    { name: "Drill your weakest area", detail: "Practice aimed at the dimension your interview scores are lowest on.", kind: "auto", coming: true },
+    { name: "Drill your weakest area", detail: "Practice aimed at the dimension your interview scores are lowest on.", kind: "auto" },
     { name: "Back to sourcing, sharper", detail: "The lessons go into your record, and the next search starts from a better place.", kind: "you" },
   ],
 };
