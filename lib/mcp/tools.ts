@@ -157,12 +157,15 @@ const UpsertApplicationSchema = z.object({
     .optional()
     .transform((v, ctx) => {
       if (v === null || v === undefined) return v;
-      if (!safePostingUrl(v)) {
+      const safe = safePostingUrl(v);
+      if (!safe) {
         ctx.addIssue({ code: "custom", message: "applyUrl must be an https link to the job posting (no credentials, internal hosts or unusual paths)" });
         return null;
       }
       // Keep the query: some boards identify the job there (?jobId=), not only Greenhouse's gh_jid.
-      return new URL(v).href;
+      // A link safePostingUrl moved to another host (a SmartRecruiters API reference) takes its candidate page.
+      const raw = new URL(v);
+      return new URL(safe).hostname === raw.hostname ? raw.href : safe;
     }),
   nextAction: z.string().max(AGENT_TEXT_LIMITS.nextAction).nullable().optional(),
   savedAt: isoDate.optional(),

@@ -136,6 +136,9 @@ describe("MCP tools", () => {
     const queried = await call(ctx, "upsert_application", { externalRef: "acme-q", company: "Acme", role: "PM", applyUrl: "https://careers.acme.com/job?jobId=88123" });
     expect(queried.data.application.applyUrl).toBe("https://careers.acme.com/job?jobId=88123");
 
+    const sr = await call(ctx, "upsert_application", { externalRef: "acme-sr", company: "Acme", role: "PM", applyUrl: "https://api.smartrecruiters.com/v1/companies/AcmeGroup/postings/743999912345678" });
+    expect(sr.data.application.applyUrl).toBe("https://jobs.smartrecruiters.com/AcmeGroup/743999912345678");
+
     const cleared = await call(ctx, "upsert_application", { externalRef: "acme-gh", company: "Acme", role: "PM", applyUrl: null });
     expect(cleared.data.application.applyUrl).toBeNull();
   });
