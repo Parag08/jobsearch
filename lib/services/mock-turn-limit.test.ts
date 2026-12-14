@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("redirect"
 let db = new FakeDb();
 vi.mock("@/lib/db", () => ({ getWorkspace: async () => ({ db, userId: "u1", mode: "live", email: null, files: null, cannedAi: false }) }));
 
-const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction, endMockAction } = await import("../../app/app/actions");
+const { discardMockAction, startMockAction, mockTurnAction, resumeMockAction, endMockAction, mockFeedbackAction } = await import("../../app/app/actions");
 const QUESTION = "custom:q1";
 
 beforeEach(() => {
@@ -37,6 +37,22 @@ describe("mockTurnAction", () => {
     const saved = await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION });
     expect(saved.session?.status).toBe("running");
     expect(saved.session?.turns.filter((t) => t.role === "candidate").map((t) => t.text)).toEqual(["We sorted it out."]);
+  });
+
+  it("refuses an answer longer than a stored turn, whole, so the draft can be shortened and nothing is cut", async () => {
+    const started = await startMockAction({ questionId: QUESTION, tone: "neutral", maxFollowUps: 4 });
+    const long = `${"I led the rollout myself. ".repeat(239)}🙂`;
+    const turns = started.session!.turns.length;
+    for (const r of [
+      await mockTurnAction({ sessionId: started.sessionId!, answer: long, turns }),
+      await endMockAction({ sessionId: started.sessionId!, answer: long, turns }),
+      await mockFeedbackAction({ sessionId: started.sessionId!, answer: long }),
+    ]) {
+      expect(r.error).toContain("over 6000 characters");
+    }
+    const saved = await resumeMockAction({ sessionId: started.sessionId!, questionId: QUESTION });
+    expect(saved.session).toEqual(started.session);
+    expect(stream).not.toHaveBeenCalled();
   });
 
   it("starts and retains the explicitly chosen role for a shared company question", async () => {

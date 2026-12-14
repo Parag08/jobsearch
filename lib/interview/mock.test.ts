@@ -7,7 +7,6 @@ import {
   canScore,
   closeMock,
   followUpsAsked,
-  mockSessionAdvanceOk,
   guardFollowUp,
   mockTranscript,
   nextStep,
@@ -234,16 +233,6 @@ describe("applyFollowUp and closeMock", () => {
     const s = closeMock(applyFollowUp(running(), vagueWe, { probe: "result", say: "What changed?" }, NOW), null, NOW);
     expect(s.status).toBe("done");
     expect(s.turns.filter((t) => t.role === "candidate")).toHaveLength(1);
-  });
-
-  it("keeps an answer to what a stored session holds, so a very long one still saves and scores", () => {
-    const long = "word ".repeat(2000);
-    const turn = applyFollowUp(running(), long, { probe: "result", say: "What changed?" }, NOW);
-    const closed = closeMock(running(), long, NOW);
-    expect(turn.turns[1].text).toHaveLength(6000);
-    expect(closed.turns[1].text).toHaveLength(6000);
-    expect(mockSessionAdvanceOk(running(), turn)).toBe(true);
-    expect(mockSessionAdvanceOk(running(), closed)).toBe(true);
   });
 
   it("refuses to add turns to a finished interview", () => {

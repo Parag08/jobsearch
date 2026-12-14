@@ -245,7 +245,7 @@ export function applyFollowUp(s: MockSession, answer: string, reply: FollowUp, n
     ...s,
     turns: [
       ...s.turns,
-      { role: "candidate", text: answer.trim().slice(0, MAX_TURN_TEXT), at: now },
+      { role: "candidate", text: answer.trim(), at: now },
       { role: "interviewer", text: reply.say, probe: reply.probe, at: now },
     ],
   };
@@ -254,7 +254,7 @@ export function applyFollowUp(s: MockSession, answer: string, reply: FollowUp, n
 /** End the interview, with the last answer if there is one ("finish now" sends none). */
 export function closeMock(s: MockSession, answer: string | null, now: string): MockSession {
   assertRunning(s);
-  const said = answer?.trim().slice(0, MAX_TURN_TEXT);
+  const said = answer?.trim();
   return {
     ...s,
     status: "done",
@@ -417,7 +417,8 @@ function parseComparison(raw: unknown): ModelComparison | null {
 
 // ---- the session crosses the wire, so it is validated on the way back in -----------------
 
-const MAX_TURN_TEXT = 6000;
+/** The longest turn a stored session holds; a longer answer is refused, never cut. */
+export const MAX_TURN_TEXT = 6000;
 const MAX_TURNS = 2 * (MAX_FOLLOW_UPS + 1) + 2;
 
 const MockSessionSchema = z.object({
