@@ -104,7 +104,8 @@ create table sectors (
   jd_count int not null default 0,
   summary text not null default '',                  -- cached ~150-token summary
   updated_at timestamptz not null default now(),
-  unique (user_id, path)
+  unique (user_id, path),
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 
 -- ---- M2 project repository ----------------------------------------------------
@@ -123,18 +124,21 @@ create table projects (
   -- cap composeSelection consumes derives from it; bullet_cap overrides explicitly.
   depth text not null default 'full' check (depth in ('full', 'one-liner', 'omit')),
   bullet_cap smallint check (bullet_cap is null or bullet_cap >= 0),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 
 create table bullets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  project_id uuid not null references projects (id) on delete cascade,
+  project_id uuid not null,
   role_family text not null,
   text text not null,
   skills text[] not null default '{}',
   variants jsonb not null default '[]',              -- [{label,text}] re-angled wordings of the SAME fact
-  strength int not null default 3 check (strength between 1 and 5)
+  strength int not null default 3 check (strength between 1 and 5),
+  constraint bullets_project_id_owner_fk foreign key (user_id, project_id) references projects (user_id, id) on delete cascade,
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 
 -- ---- M3 CV builder --------------------------------------------------------------
@@ -146,13 +150,14 @@ create table master_cvs (
   bullet_ids uuid[] not null default '{}',           -- curated order
   version int not null default 1,
   updated_at timestamptz not null default now(),
-  unique (user_id, role_family, version)
+  unique (user_id, role_family, version),
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 
 create table application_cvs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  master_cv_id uuid not null references master_cvs (id),
+  master_cv_id uuid not null,
   diff jsonb not null,                               -- CvDiff: add/remove/keywords/summary
   bullet_ids uuid[] not null default '{}',           -- resolved final order
   summary_line text not null default '',
@@ -165,7 +170,9 @@ create table application_cvs (
   -- NULL while the application is a live recipe in `saved`.
   sent_snapshot jsonb,                               -- {bullets: [{bulletId, text}], summaryLine}
   sent_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint application_cvs_master_cv_id_owner_fk foreign key (user_id, master_cv_id) references master_cvs (user_id, id),
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 
 -- ---- M5 application tracker ------------------------------------------------------
@@ -174,12 +181,12 @@ create table applications (
   user_id uuid not null references profiles (user_id) on delete cascade,
   company text not null,
   role text not null,
-  sector_id uuid references sectors (id) on delete set null,
+  sector_id uuid,
   stage app_stage not null default 'saved',
   closed_reason closed_reason,
   jd_extract jsonb,                                  -- parse-once JdExtract (raw JD never stored twice)
   jd_raw text,                                       -- original text, kept for audit only
-  cv_id uuid references application_cvs (id) on delete set null,
+  cv_id uuid,
   referral_contact_id uuid,                          -- fk added below (contacts defined after)
   next_action text,
   saved_at date not null default current_date,
@@ -189,7 +196,10 @@ create table applications (
   external_ref text,                                 -- id in the system it was imported from (0009)
   apply_url text,                                    -- where to apply (0009)
   status_note text,                                  -- evidence behind the current stage (0009)
-  constraint closed_needs_reason check (stage <> 'closed' or closed_reason is not null)
+  constraint closed_needs_reason check (stage <> 'closed' or closed_reason is not null),
+  constraint applications_sector_id_owner_fk foreign key (user_id, sector_id) references sectors (user_id, id) on delete set null (sector_id),
+  constraint applications_cv_id_owner_fk foreign key (user_id, cv_id) references application_cvs (user_id, id) on delete set null (cv_id),
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 
 -- ---- M4 outreach CRM ---------------------------------------------------------------
@@ -208,24 +218,26 @@ create table contacts (
   rolling_summary text not null default '',          -- token rule: short summary in prompts, raw log below
   external_ref text,                                 -- id in the system it was imported from (0009)
   linkedin_url text,                                 -- pasted profile link, never fetched (0015)
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 create unique index contacts_user_external_ref on contacts (user_id, external_ref) where external_ref is not null;
 
 create unique index applications_user_external_ref on applications (user_id, external_ref) where external_ref is not null;
 
 alter table applications
-  add constraint applications_referral_fk
-  foreign key (referral_contact_id) references contacts (id) on delete set null;
+  add constraint applications_referral_contact_id_owner_fk
+  foreign key (user_id, referral_contact_id) references contacts (user_id, id) on delete set null (referral_contact_id);
 
 create table interactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  contact_id uuid not null references contacts (id) on delete cascade,
+  contact_id uuid not null,
   date date not null default current_date,
   channel interaction_channel not null,
   summary text not null,
-  raw_text text                                      -- full note, never sent to prompts
+  raw_text text,                                     -- full note, never sent to prompts
+  constraint interactions_contact_id_owner_fk foreign key (user_id, contact_id) references contacts (user_id, id) on delete cascade
 );
 
 -- ---- M7 sourcing -------------------------------------------------------------------
@@ -290,8 +302,10 @@ create table companies (
 create table stories (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  project_id uuid not null references projects (id) on delete cascade,
-  bullet_id uuid references bullets (id) on delete set null,   -- nullable: a story may back one CV bullet
+  project_id uuid not null,
+  bullet_id uuid,                                               -- nullable: a story may back one CV bullet
+  constraint stories_project_id_owner_fk foreign key (user_id, project_id) references projects (user_id, id) on delete cascade,
+  constraint stories_bullet_id_owner_fk foreign key (user_id, bullet_id) references bullets (user_id, id) on delete set null (bullet_id),
   situation text not null default '',
   task text not null default '',
   action text not null default '',
@@ -414,7 +428,7 @@ create unique index interview_custom_questions_user_external_ref on interview_cu
 create table interview_role_questions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  application_id uuid not null references applications (id) on delete cascade,
+  application_id uuid not null,
   external_ref text not null,
   round text,
   interviewer text,
@@ -427,7 +441,8 @@ create table interview_role_questions (
   source text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (user_id, external_ref)
+  unique (user_id, external_ref),
+  constraint interview_role_questions_application_id_owner_fk foreign key (user_id, application_id) references applications (user_id, id) on delete cascade
 );
 create index interview_role_questions_app on interview_role_questions (user_id, application_id, position);
 
@@ -447,7 +462,7 @@ create table interview_model_answers (
 create table interview_full_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  application_id uuid references applications (id) on delete cascade,
+  application_id uuid,
   status text not null default 'running' check (status in ('running', 'done')),
   session jsonb not null,
   scores jsonb,
@@ -458,7 +473,9 @@ create table interview_full_sessions (
   moments jsonb,
   model text not null default '',
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint interview_full_sessions_application_id_owner_fk foreign key (user_id, application_id) references applications (user_id, id) on delete cascade,
+  unique (user_id, id)                               -- target of owner-scoped links (0034)
 );
 create index interview_full_sessions_user_app on interview_full_sessions (user_id, application_id, created_at desc);
 
@@ -500,12 +517,13 @@ create table user_settings (
 create table interviewer_ratings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  session_id uuid not null references interview_full_sessions (id) on delete cascade,
+  session_id uuid not null,
   turn_index integer not null check (turn_index >= 0),
   rating text not null check (rating in ('good', 'bad')),
   better text,
   updated_at timestamptz not null default now(),
-  unique (user_id, session_id, turn_index)
+  unique (user_id, session_id, turn_index),
+  constraint interviewer_ratings_session_id_owner_fk foreign key (user_id, session_id) references interview_full_sessions (user_id, id) on delete cascade
 );
 create index interviewer_ratings_user on interviewer_ratings (user_id);
 
@@ -978,12 +996,123 @@ create table if not exists public.interview_mock_sessions (
 create index if not exists interview_mock_sessions_user on public.interview_mock_sessions (user_id, updated_at desc);
 alter table public.interview_mock_sessions enable row level security;
 
-do $$
+-- Owners read and delete; they write only through create_mock_session / save_mock_session (0033),
+-- which open a fresh interview and append one exchange to a running one.
+-- The stored session shape (lib/interview/mock.ts MockSessionSchema, plus no unknown keys and
+-- probes only on interviewer turns, at most maxFollowUps of them).
+create or replace function public.mock_session_ok(s jsonb) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare
+  t jsonb;
+  probes integer := 0;
 begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'interview_mock_sessions' and policyname = 'own rows') then
-    create policy "own rows" on public.interview_mock_sessions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+  if s is null or jsonb_typeof(s) <> 'object' then return false; end if;
+  if exists (select 1 from jsonb_object_keys(s) k
+             where k not in ('questionId', 'durationSeconds', 'applicationId', 'tone', 'maxFollowUps', 'status', 'turns')) then
+    return false;
   end if;
-end $$;
+  if jsonb_typeof(s -> 'questionId') is distinct from 'string' or char_length(s ->> 'questionId') not between 1 and 300 then return false; end if;
+  if s ? 'applicationId' and (jsonb_typeof(s -> 'applicationId') <> 'string' or char_length(s ->> 'applicationId') not between 1 and 100) then return false; end if;
+  if s ? 'durationSeconds' then
+    if jsonb_typeof(s -> 'durationSeconds') <> 'number' then return false; end if;
+    if (s ->> 'durationSeconds')::numeric not between 0 and 604800
+       or (s ->> 'durationSeconds')::numeric <> trunc((s ->> 'durationSeconds')::numeric) then return false; end if;
+  end if;
+  if jsonb_typeof(s -> 'tone') is distinct from 'string' or s ->> 'tone' not in ('friendly', 'neutral', 'tough') then return false; end if;
+  if jsonb_typeof(s -> 'maxFollowUps') is distinct from 'number' or (s ->> 'maxFollowUps')::numeric not in (0, 1, 2, 3, 4) then return false; end if;
+  if jsonb_typeof(s -> 'status') is distinct from 'string' or s ->> 'status' not in ('running', 'done') then return false; end if;
+  if jsonb_typeof(s -> 'turns') is distinct from 'array' or jsonb_array_length(s -> 'turns') not between 1 and 12 then return false; end if;
+  for t in select value from jsonb_array_elements(s -> 'turns') loop
+    if jsonb_typeof(t) <> 'object' then return false; end if;
+    if exists (select 1 from jsonb_object_keys(t) k where k not in ('role', 'text', 'probe', 'at')) then return false; end if;
+    if jsonb_typeof(t -> 'role') is distinct from 'string' or t ->> 'role' not in ('interviewer', 'candidate') then return false; end if;
+    if jsonb_typeof(t -> 'text') is distinct from 'string' or char_length(t ->> 'text') > 6000 then return false; end if;
+    if jsonb_typeof(t -> 'at') is distinct from 'string' or char_length(t ->> 'at') > 64 then return false; end if;
+    if t ? 'probe' then
+      if t ->> 'role' <> 'interviewer' or jsonb_typeof(t -> 'probe') <> 'string'
+         or t ->> 'probe' not in ('numbers', 'ownership', 'result', 'specificity', 'reflection', 'depth') then return false; end if;
+      probes := probes + 1;
+    end if;
+  end loop;
+  return probes <= (s ->> 'maxFollowUps')::integer;
+end
+$$;
+
+-- Opens a quick mock interview: the question asked, running, nothing else. Returns its id, or
+-- null when refused (another user, or not a fresh start).
+create or replace function public.create_mock_session(p_user_id uuid, p_session jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  made uuid;
+begin
+  if p_user_id is null or p_user_id is distinct from auth.uid() then return null; end if;
+  if not public.mock_session_ok(p_session)
+     or p_session ->> 'status' <> 'running'
+     or p_session ? 'durationSeconds'
+     or jsonb_array_length(p_session -> 'turns') <> 1
+     or p_session -> 'turns' -> 0 ->> 'role' <> 'interviewer'
+     or p_session -> 'turns' -> 0 ? 'probe' then
+    return null;
+  end if;
+  insert into public.interview_mock_sessions (user_id, question_id, status, session)
+  values (p_user_id, p_session ->> 'questionId', 'running', p_session)
+  returning id into made;
+  return made;
+end
+$$;
+
+-- Advances the caller's running interview by at most one exchange (a follow-up, or the close).
+-- Question, tone, follow-up limit and application never change; earlier turns are kept as they
+-- were; time only grows; a finished interview is never written again. Returns the id, or null.
+create or replace function public.save_mock_session(p_user_id uuid, p_id uuid, p_session jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  old jsonb;
+  n integer;
+begin
+  if p_user_id is null or p_user_id is distinct from auth.uid() then return null; end if;
+  select m.session into old from public.interview_mock_sessions m
+  where m.id = p_id and m.user_id = p_user_id and m.status = 'running'
+  for update;
+  if old is null or not public.mock_session_ok(old) or old ->> 'status' <> 'running'
+     or not public.mock_session_ok(p_session) then
+    return null;
+  end if;
+  if p_session -> 'questionId' is distinct from old -> 'questionId'
+     or p_session -> 'tone' is distinct from old -> 'tone'
+     or p_session -> 'maxFollowUps' is distinct from old -> 'maxFollowUps'
+     or p_session -> 'applicationId' is distinct from old -> 'applicationId' then
+    return null;
+  end if;
+  n := jsonb_array_length(old -> 'turns');
+  if jsonb_array_length(p_session -> 'turns') not between n and n + 2 then return null; end if;
+  if exists (select 1 from generate_series(0, n - 1) i where p_session -> 'turns' -> i is distinct from old -> 'turns' -> i) then
+    return null;
+  end if;
+  if old ? 'durationSeconds' and (not p_session ? 'durationSeconds'
+     or (p_session ->> 'durationSeconds')::numeric < (old ->> 'durationSeconds')::numeric) then
+    return null;
+  end if;
+  update public.interview_mock_sessions
+  set session = p_session, status = p_session ->> 'status', updated_at = now()
+  where id = p_id and user_id = p_user_id;
+  return p_id;
+end
+$$;
+
+revoke all on function public.create_mock_session(uuid, jsonb) from public, anon;
+grant execute on function public.create_mock_session(uuid, jsonb) to authenticated;
+revoke all on function public.save_mock_session(uuid, uuid, jsonb) from public, anon;
+grant execute on function public.save_mock_session(uuid, uuid, jsonb) to authenticated;
+
+drop policy if exists "own rows" on public.interview_mock_sessions;
+drop policy if exists "read own mock sessions" on public.interview_mock_sessions;
+create policy "read own mock sessions" on public.interview_mock_sessions for select using (user_id = auth.uid());
+drop policy if exists "delete own mock sessions" on public.interview_mock_sessions;
+create policy "delete own mock sessions" on public.interview_mock_sessions for delete using (user_id = auth.uid());
+
+revoke all on public.interview_mock_sessions from anon, authenticated;
+grant select, delete on public.interview_mock_sessions to authenticated;
 
 -- Apply a watchlist retirement plan without overwriting a changed status or board.
 create or replace function public.apply_sourced_job_retirement(p_user_id uuid, p_updates jsonb)
@@ -1013,12 +1142,13 @@ grant execute on function public.apply_sourced_job_retirement(uuid, jsonb) to au
 create table application_stage_events (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (user_id) on delete cascade,
-  application_id uuid not null references applications (id) on delete cascade,
+  application_id uuid not null,
   from_stage app_stage,
   to_stage app_stage not null,
   closed_reason closed_reason,
   at timestamptz not null default now(),
-  backfilled boolean not null default false
+  backfilled boolean not null default false,
+  constraint application_stage_events_application_id_owner_fk foreign key (user_id, application_id) references applications (user_id, id) on delete cascade
 );
 create index application_stage_events_user on application_stage_events (user_id, at);
 create index application_stage_events_app on application_stage_events (application_id, at);
@@ -1075,14 +1205,26 @@ grant select on public.agent_activity to authenticated;
 
 -- What happened to a closed application (migration 0030): typed by the user, one row per application.
 create table application_outcomes (
-  application_id uuid primary key references applications (id) on delete cascade,
+  application_id uuid primary key,
   user_id uuid not null references profiles (user_id) on delete cascade,
   reached_stage app_stage check (reached_stage is distinct from 'closed'),
   closed_by text not null check (closed_by in ('me', 'them', 'nobody')),
   notes text not null default '' check (length(notes) <= 2000),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint application_outcomes_application_id_owner_fk foreign key (user_id, application_id) references applications (user_id, id) on delete cascade
 );
 create index application_outcomes_user on application_outcomes (user_id);
+
+-- Owner-scoped links (0034): a row points only at rows of the same user, (user_id, x_id) ->
+-- (user_id, id). These index the referencing side where no index already leads with it.
+create index bullets_project_id_owner on bullets (user_id, project_id);
+create index application_cvs_master_cv_id_owner on application_cvs (user_id, master_cv_id);
+create index applications_sector_id_owner on applications (user_id, sector_id);
+create index applications_cv_id_owner on applications (user_id, cv_id);
+create index applications_referral_contact_id_owner on applications (user_id, referral_contact_id);
+create index interactions_contact_id_owner on interactions (user_id, contact_id);
+create index application_stage_events_application_id_owner on application_stage_events (user_id, application_id);
+create index application_outcomes_application_id_owner on application_outcomes (user_id, application_id);
 
 alter table application_outcomes enable row level security;
 

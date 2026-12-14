@@ -684,7 +684,7 @@ export async function startMockAction(input: { questionId: string; applicationId
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not start." };
   }
-  return { sessionId: await createMockSession(db, userId, session, now), session };
+  return { sessionId: await createMockSession(db, userId, session), session };
 }
 
 /** Discard: the page drops the interview, so the server drops its copy too. */
@@ -733,7 +733,7 @@ export async function endMockAction(input: { sessionId: string; answer?: string;
   // A saved answer can still be in a stale browser draft after its response was lost.
   const pending = stale ? null : edited;
   const closed = { ...closeMock(session, pending, now), durationSeconds: mockDuration(session, input.durationSeconds) };
-  await saveMockSession(db, userId, input.sessionId, closed, now);
+  await saveMockSession(db, userId, input.sessionId, closed);
   return { sessionId: input.sessionId, session: closed };
 }
 
@@ -776,7 +776,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   const step = nextStep(s, answer, written);
   if (step.kind === "close") {
     const closed = closeMock(s, answer, now);
-    await saveMockSession(db, userId, sessionId, closed, now);
+    await saveMockSession(db, userId, sessionId, closed);
     return { sessionId, session: closed };
   }
 
@@ -825,7 +825,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   reply ??= { probe: step.candidates[0], say: FOLLOW_UP_FALLBACK[step.candidates[0]] };
 
   const next = applyFollowUp(s, answer, reply, now);
-  await saveMockSession(db, userId, sessionId, next, now);
+  await saveMockSession(db, userId, sessionId, next);
   return { sessionId, session: next };
 }
 
@@ -863,7 +863,7 @@ export async function mockFeedbackAction(input: {
   if (s.status === "running") {
     const now = new Date().toISOString();
     s = closeMock(s, input.answer ?? null, now);
-    await saveMockSession(db, userId, input.sessionId, s, now);
+    await saveMockSession(db, userId, input.sessionId, s);
   }
 
   const said = s.turns.filter((t) => t.role === "candidate").map((t) => t.text).join(" ");
