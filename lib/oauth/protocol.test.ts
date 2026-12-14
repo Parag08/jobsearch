@@ -68,14 +68,23 @@ describe("registrationBucket", () => {
     expect(registrationBucket("::ffff:203.0.113.7")).toBe("203.0.113.7");
   });
 
-  it("counts an IPv6 address by its /64, however it is written", () => {
+  it("counts an IPv6 address by its /48, however it is written", () => {
     const b = registrationBucket("2001:db8:aa:1::1");
-    expect(b).toBe("2001:db8:aa:1::/64");
+    expect(b).toBe("2001:db8:aa::/48");
     expect(registrationBucket("2001:0db8:00aa:0001:ffff:eeee:dddd:cccc")).toBe(b);
     expect(registrationBucket("[2001:DB8:AA:1::99]")).toBe(b);
-    expect(registrationBucket("2001:db8:aa:2::1")).not.toBe(b);
-    expect(registrationBucket("2001:db8::1")).toBe("2001:db8:0:0::/64");
-    expect(registrationBucket("::1")).toBe("0:0:0:0::/64");
+    expect(registrationBucket("2001:db8:aa:ffff::1")).toBe(b);
+    expect(registrationBucket("2001:db8:ab:1::1")).not.toBe(b);
+    expect(registrationBucket("2001:db8::1")).toBe("2001:db8:0::/48");
+    expect(registrationBucket("::1")).toBe("0:0:0::/48");
+  });
+
+  it("gives every /64 inside one /48 (a cloud host's /56 or a home /48) the same bucket", () => {
+    const buckets = new Set(
+      Array.from({ length: 30 }, (_, i) => registrationBucket(`2001:db8:aa:${(i * 257).toString(16)}::${i + 1}`)),
+    );
+    expect([...buckets]).toEqual(["2001:db8:aa::/48"]);
+    expect(registrationBucket("2001:db8:bb:1::1")).toBe("2001:db8:bb::/48");
   });
 
   it("puts a missing address in one shared bucket", () => {

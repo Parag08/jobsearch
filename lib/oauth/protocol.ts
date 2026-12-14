@@ -86,7 +86,8 @@ export function registrableRedirect(uri: unknown): uri is string {
 
 /**
  * The address registrations are counted under (10 an hour each, migration 0032): an IPv4
- * address as it is, an IPv6 address by its /64, since one host is usually handed a whole /64.
+ * address as it is, an IPv6 address by its /48. Cloud hosts and home lines are routinely handed a
+ * /56 or /48, so a /64 bucket would give one host hundreds of buckets to fill the shared cap with.
  */
 export function registrationBucket(address: string): string {
   const a = address.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
@@ -97,7 +98,7 @@ export function registrationBucket(address: string): string {
   const h = head ? head.split(":") : [];
   const t = tail ? tail.split(":") : [];
   const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
-  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+  return `${groups.slice(0, 3).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/48`;
 }
 
 type Refused = { ok: false; error: string; description: string };
