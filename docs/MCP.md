@@ -37,7 +37,7 @@ requesting elevated permissions.
 |---|---|
 | `pipeline_summary` | Counts by stage, response rate, stale applications |
 | `list_applications` / `get_application` | Applications, compact or one in full |
-| `upsert_application` | Create or update one; never moves a stage |
+| `upsert_application` | Create or update one; never moves a stage. `applyUrl` must pass `safePostingUrl` (https posting link, no credentials or internal hosts) and is stored in that clean form |
 | `set_stage` | Move a stage with a date and evidence; closing needs `confirmedByUser` |
 | `role_insights` | What a line of work asks for, against your record |
 

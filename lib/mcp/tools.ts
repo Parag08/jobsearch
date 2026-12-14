@@ -5,6 +5,7 @@ import type { DbClient } from "../repos/db";
 import { getJdRaw, listApplications } from "../repos/applications";
 import { listContacts } from "../repos/contacts";
 import { parseLinkedInProfile } from "../networking/contacts";
+import { safePostingUrl } from "../watchlist/daily";
 import { listProjects } from "../repos/projects";
 import { getProfile } from "../repos/profiles";
 import { getRolePlan } from "../repos/role-plans";
@@ -149,7 +150,17 @@ const UpsertApplicationSchema = z.object({
   company: z.string().min(1).max(AGENT_TEXT_LIMITS.name),
   role: z.string().min(1).max(AGENT_TEXT_LIMITS.name),
   jdRaw: z.string().max(AGENT_TEXT_LIMITS.jdRaw).nullable().optional(),
-  applyUrl: z.string().max(AGENT_TEXT_LIMITS.applyUrl).nullable().optional(),
+  applyUrl: z
+    .string()
+    .max(AGENT_TEXT_LIMITS.applyUrl)
+    .nullable()
+    .optional()
+    .transform((v, ctx) => {
+      if (v === null || v === undefined) return v;
+      const url = safePostingUrl(v);
+      if (!url) ctx.addIssue({ code: "custom", message: "applyUrl must be an https link to the job posting (no credentials, internal hosts or unusual paths)" });
+      return url;
+    }),
   nextAction: z.string().max(AGENT_TEXT_LIMITS.nextAction).nullable().optional(),
   savedAt: isoDate.optional(),
 });
@@ -553,7 +564,11 @@ export const TOOLS: Tool[] = [
         company: { type: "string", maxLength: AGENT_TEXT_LIMITS.name },
         role: { type: "string", maxLength: AGENT_TEXT_LIMITS.name },
         jdRaw: { type: ["string", "null"], maxLength: AGENT_TEXT_LIMITS.jdRaw, description: "The posting text, from the company's own portal" },
-        applyUrl: { type: ["string", "null"], maxLength: AGENT_TEXT_LIMITS.applyUrl },
+        applyUrl: {
+          type: ["string", "null"],
+          maxLength: AGENT_TEXT_LIMITS.applyUrl,
+          description: "The posting's https link on the company's own portal or ATS. No credentials, internal hosts or unusual paths; stored without tracking parameters",
+        },
         nextAction: { type: ["string", "null"], maxLength: AGENT_TEXT_LIMITS.nextAction },
         savedAt: { ...dateProp, description: "ISO date first saved; used only on creation" },
       },

@@ -117,6 +117,26 @@ describe("MCP tools", () => {
     expect(unknown!.error!.code).toBe(-32602);
   });
 
+  it("saves only a safe https posting link as applyUrl", async () => {
+    const ctx = ctxFor(new FakeDb());
+    for (const [i, applyUrl] of ["javascript:alert(1)", "http://10.0.0.1/", "https://10.0.0.1/jobs/1", "https://user:pw@boards.greenhouse.io/acme/jobs/1", "https://intranet.local/jobs/1", ""].entries()) {
+      const bad = await call(ctx, "upsert_application", { externalRef: `bad-${i}`, company: "Acme", role: "PM", applyUrl });
+      expect(bad.isError, applyUrl).toBe(true);
+      expect(bad.text).toMatch(/applyUrl/);
+    }
+    expect((await call(ctx, "list_applications")).data.count).toBe(0);
+
+    const good = await call(ctx, "upsert_application", {
+      externalRef: "acme-gh", company: "Acme", role: "PM",
+      applyUrl: "https://boards.greenhouse.io/acme/jobs/4012345?gh_jid=4012345&utm_source=x#apply",
+    });
+    expect(good.isError).toBe(false);
+    expect(good.data.application.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/4012345?gh_jid=4012345");
+
+    const cleared = await call(ctx, "upsert_application", { externalRef: "acme-gh", company: "Acme", role: "PM", applyUrl: null });
+    expect(cleared.data.application.applyUrl).toBeNull();
+  });
+
   it("scopes every tool to the caller: another user's token sees nothing and can change nothing", async () => {
     const db = new FakeDb();
     const mine = await call(ctxFor(db, "user-1"), "upsert_application", { externalRef: "x", company: "Acme", role: "PM" });
