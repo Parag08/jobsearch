@@ -78,7 +78,7 @@ export const CHECK_LABELS: Record<CheckKey, string> = {
 };
 
 /** The tag that puts one of the user's own questions into a stage: `drill:<stage>`. */
-export const DRILL_TAG_PREFIX = "drill:";
+const DRILL_TAG_PREFIX = "drill:";
 
 export function stageOfTag(tag: string | null | undefined): DrillStage | null {
   if (!tag || !tag.startsWith(DRILL_TAG_PREFIX)) return null;

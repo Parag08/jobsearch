@@ -1,4 +1,4 @@
-import { DRILL_STAGES, STAGES, type CheckKey, type DrillStage } from "./stages";
+import { DRILL_STAGES, type CheckKey, type DrillStage } from "./stages";
 
 /** One checked answer (interview_drill_attempts, migration 0032). Dates are the user's local day. */
 export interface DrillAttempt {
@@ -21,8 +21,8 @@ export interface DrillAttempt {
 }
 
 /** XP for one answer: 2 per point of score, plus a bonus when a redo beats the first try. */
-export const XP_PER_POINT = 2;
-export const XP_REDO_BONUS = 5;
+const XP_PER_POINT = 2;
+const XP_REDO_BONUS = 5;
 /** Finishing every question in a stage today. */
 export const XP_STAGE_BONUS = 10;
 /** The day's goal; a full lesson at an average of 3/5 reaches it. */
@@ -34,7 +34,7 @@ export function xpFor(score: number, previousScore: number | null): number {
 }
 
 /** Level thresholds per stage, on all-time stage XP (Duolingo-style: never goes down). */
-export const LEVELS = [0, 40, 120, 250, 450, 700] as const;
+const LEVELS = [0, 40, 120, 250, 450, 700] as const;
 
 export interface Level {
   level: number;
@@ -131,5 +131,3 @@ export function weakestCheck(attempts: Pick<DrillAttempt, "checks">[]): { key: C
   for (const [key, t] of tally) if (t.missed > 0 && (!best || t.missed / t.of > best.missed / best.of)) best = { key, ...t };
   return best;
 }
-
-export { STAGES };
