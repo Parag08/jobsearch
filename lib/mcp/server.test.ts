@@ -128,10 +128,13 @@ describe("MCP tools", () => {
 
     const good = await call(ctx, "upsert_application", {
       externalRef: "acme-gh", company: "Acme", role: "PM",
-      applyUrl: "https://boards.greenhouse.io/acme/jobs/4012345?gh_jid=4012345&utm_source=x#apply",
+      applyUrl: "https://boards.greenhouse.io/acme/jobs/4012345",
     });
     expect(good.isError).toBe(false);
-    expect(good.data.application.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/4012345?gh_jid=4012345");
+    expect(good.data.application.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/4012345");
+
+    const queried = await call(ctx, "upsert_application", { externalRef: "acme-q", company: "Acme", role: "PM", applyUrl: "https://careers.acme.com/job?jobId=88123" });
+    expect(queried.data.application.applyUrl).toBe("https://careers.acme.com/job?jobId=88123");
 
     const cleared = await call(ctx, "upsert_application", { externalRef: "acme-gh", company: "Acme", role: "PM", applyUrl: null });
     expect(cleared.data.application.applyUrl).toBeNull();

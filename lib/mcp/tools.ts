@@ -157,9 +157,12 @@ const UpsertApplicationSchema = z.object({
     .optional()
     .transform((v, ctx) => {
       if (v === null || v === undefined) return v;
-      const url = safePostingUrl(v);
-      if (!url) ctx.addIssue({ code: "custom", message: "applyUrl must be an https link to the job posting (no credentials, internal hosts or unusual paths)" });
-      return url;
+      if (!safePostingUrl(v)) {
+        ctx.addIssue({ code: "custom", message: "applyUrl must be an https link to the job posting (no credentials, internal hosts or unusual paths)" });
+        return null;
+      }
+      // Keep the query: some boards identify the job there (?jobId=), not only Greenhouse's gh_jid.
+      return new URL(v).href;
     }),
   nextAction: z.string().max(AGENT_TEXT_LIMITS.nextAction).nullable().optional(),
   savedAt: isoDate.optional(),
@@ -567,7 +570,7 @@ export const TOOLS: Tool[] = [
         applyUrl: {
           type: ["string", "null"],
           maxLength: AGENT_TEXT_LIMITS.applyUrl,
-          description: "The posting's https link on the company's own portal or ATS. No credentials, internal hosts or unusual paths; stored without tracking parameters",
+          description: "The posting's https link on the company's own portal or ATS. No credentials, internal hosts or unusual paths",
         },
         nextAction: { type: ["string", "null"], maxLength: AGENT_TEXT_LIMITS.nextAction },
         savedAt: { ...dateProp, description: "ISO date first saved; used only on creation" },
