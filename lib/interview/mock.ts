@@ -245,7 +245,7 @@ export function applyFollowUp(s: MockSession, answer: string, reply: FollowUp, n
     ...s,
     turns: [
       ...s.turns,
-      { role: "candidate", text: answer.trim(), at: now },
+      { role: "candidate", text: answer.trim().slice(0, MAX_TURN_TEXT), at: now },
       { role: "interviewer", text: reply.say, probe: reply.probe, at: now },
     ],
   };
@@ -254,7 +254,7 @@ export function applyFollowUp(s: MockSession, answer: string, reply: FollowUp, n
 /** End the interview, with the last answer if there is one ("finish now" sends none). */
 export function closeMock(s: MockSession, answer: string | null, now: string): MockSession {
   assertRunning(s);
-  const said = answer?.trim();
+  const said = answer?.trim().slice(0, MAX_TURN_TEXT);
   return {
     ...s,
     status: "done",
