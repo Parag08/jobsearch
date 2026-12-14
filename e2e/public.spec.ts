@@ -21,6 +21,15 @@ test("landing and sign-in offer Google, and the fictional workspace can be exite
   await expect.poll(async () => (await page.context().cookies()).some(({ name }) => name === "jobsearch_demo")).toBe(false);
 });
 
+test("the process map marks first-message drafts as available", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Networking/ }).click();
+
+  const step = page.locator("#process-detail").getByRole("listitem").filter({ hasText: "Draft the first message" });
+  await expect(step).toBeVisible();
+  await expect(step).not.toHaveAttribute("data-coming");
+});
+
 test("architecture walkthrough switches flow and advances the selected step", async ({ page }) => {
   await page.goto("/architecture");
   await expect(page.getByRole("heading", { name: "How it works, one flow at a time" })).toBeVisible();
