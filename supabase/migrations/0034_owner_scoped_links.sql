@@ -5,10 +5,9 @@
 -- (user_id, x_id) references t (user_id, id), the sourcing_company_fk pattern, keeping its
 -- on delete behaviour (`set null (x_id)` clears only the link, never user_id; needs Postgres 15+).
 --
--- Idempotent and safe on live data: each new key is added NOT VALID (it checks every new or
--- changed link at once), the old key is dropped, and the existing rows are then validated. If a
--- cross-tenant link already exists, validation fails with a WARNING naming the key and the key
--- stays NOT VALID until the row is fixed; the next run validates it again.
+-- Idempotent: each new key is added NOT VALID, the old key is dropped, and the existing rows are
+-- then validated. If a cross-tenant link already exists the migration fails and rolls back (so it
+-- is not recorded as applied) naming the key; fix that row and run it again.
 -- Find such rows first with:  select * from public.<table> c join public.<ref> r on r.id = c.<x_id> where r.user_id <> c.user_id;
 
 do $$
@@ -67,7 +66,8 @@ begin
       begin
         execute format('alter table public.%I validate constraint %I', link.tbl, fk);
       exception when foreign_key_violation then
-        raise warning '%.% links to another user''s % row; % stays NOT VALID until that row is fixed', link.tbl, link.col, link.ref, fk;
+        raise exception '%.% links to another user''s % row; fix it, then rerun this migration', link.tbl, link.col, link.ref
+          using errcode = 'foreign_key_violation';
       end;
     end if;
     -- Deletes on the referenced side look rows up by (user_id, x_id); add an index unless one already leads with it.
