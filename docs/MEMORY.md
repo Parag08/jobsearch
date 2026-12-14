@@ -2,6 +2,10 @@
 
 Keep this file updated at the end of every working session: what was done, decisions taken, what's next. CLAUDE.md holds the stable rules; this holds the moving state. Keep only the last two or three sessions here - move older entries to docs/MEMORY-archive.md so a fresh session stays cheap to start.
 
+## 2026-12-14 - OAuth registration bucket widened to IPv6 /48 (security finding)
+
+`lib/oauth/protocol.ts#registrationBucket` now counts an IPv6 address by its /48, not its /64: a cloud host's /56 or a home /48 held 256-65,536 /64 buckets, enough to fill the shared 300/hour ceiling of `register_oauth_client` from one host (30 buckets x 10). No migration: the bucket is computed in TS and only its HMAC reaches SQL. Still open: 30 IPv4 addresses can fill the shared ceiling; making it degrade (expire unused clients, reserve room for new buckets) is a separate change.
+
 ## 2026-12-05 - OAuth registration server-only; seed upserts check ownership (security findings)
 
 `register_oauth_client` is now `service_role` only (migration 0032, mirrored in schema.sql): `/api/oauth/register` is its only caller, through `lib/db/oauth.ts#registerOAuthClient` (the one request-time secret-key use outside `lib/db/agent.ts`, that single RPC). It passes an HMAC of the client address bucket (`lib/oauth/protocol.ts#registrationBucket`: IPv4 exact, IPv6 /64), stored as `oauth_clients.registered_by`; limits are 10/hour per address and 300/hour overall, and the SQL repeats the redirect rules (`oauth_redirect_ok`, matched by `lib/oauth/protocol.ts#registrableRedirect` at registration, which also refuses fragments, whitespace, backslashes and unusual host spellings; sign-in and the token exchange keep `validRedirect` so clients registered earlier still work). `lib/import/seed-sql.ts`: an upsert on a bare `id` now updates only the owner's row and raises if the id belongs to another user, so a pre-inserted seed id cannot capture seeded content; seed.sql regenerated.
