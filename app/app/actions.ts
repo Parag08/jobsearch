@@ -63,6 +63,7 @@ import {
   type ModelComparison,
   type MockSession,
   type Tone,
+  MAX_TURN_TEXT,
 } from "@/lib/interview/mock";
 import { fillerLine, fillerReport, hedgeCounts, parseVoiceSummary, voicePromptLine, type FillerReport, type VoiceSummary } from "@/lib/interview/voice";
 import { AiCallLimitError, aiLlm, aiReady, aiWrite } from "@/lib/services/ai-write";
@@ -684,7 +685,7 @@ export async function startMockAction(input: { questionId: string; applicationId
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not start." };
   }
-  return { sessionId: await createMockSession(db, userId, session, now), session };
+  return { sessionId: await createMockSession(db, userId, session), session };
 }
 
 /** Discard: the page drops the interview, so the server drops its copy too. */
@@ -694,6 +695,7 @@ export async function discardMockAction(input: { sessionId: string }): Promise<v
 }
 
 const LOST = "That interview could not be found. Start it again.";
+const TOO_LONG = `That answer is over ${MAX_TURN_TEXT} characters. Shorten it, then send it again.`;
 
 function mockDuration(session: MockSession, measured: unknown): number | undefined {
   if (session.status === "done" && session.durationSeconds !== undefined) return session.durationSeconds;
@@ -723,6 +725,7 @@ export async function endMockAction(input: { sessionId: string; answer?: string;
   const session = await loadMock(db, userId, input.sessionId);
   if (!session) return { error: LOST };
   const edited = input.answer?.trim() || null;
+  if (edited && edited.length > MAX_TURN_TEXT) return { error: TOO_LONG };
   const stale = input.turns !== undefined && input.turns !== session.turns.length;
   const lastAnswer = [...session.turns].reverse().find((t) => t.role === "candidate")?.text;
   if (stale && edited && edited !== lastAnswer) {
@@ -733,7 +736,7 @@ export async function endMockAction(input: { sessionId: string; answer?: string;
   // A saved answer can still be in a stale browser draft after its response was lost.
   const pending = stale ? null : edited;
   const closed = { ...closeMock(session, pending, now), durationSeconds: mockDuration(session, input.durationSeconds) };
-  await saveMockSession(db, userId, input.sessionId, closed, now);
+  await saveMockSession(db, userId, input.sessionId, closed);
   return { sessionId: input.sessionId, session: closed };
 }
 
@@ -769,6 +772,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   const { question, context } = found;
   const answer = input.answer.trim();
   if (!answer) return { error: "Say or type something first." };
+  if (answer.length > MAX_TURN_TEXT) return { error: TOO_LONG };
   s.durationSeconds = mockDuration(s, input.durationSeconds);
 
   const written = await writtenAnswerFor(question.id);
@@ -776,7 +780,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   const step = nextStep(s, answer, written);
   if (step.kind === "close") {
     const closed = closeMock(s, answer, now);
-    await saveMockSession(db, userId, sessionId, closed, now);
+    await saveMockSession(db, userId, sessionId, closed);
     return { sessionId, session: closed };
   }
 
@@ -825,7 +829,7 @@ export async function mockTurnAction(input: { sessionId: string; answer: string;
   reply ??= { probe: step.candidates[0], say: FOLLOW_UP_FALLBACK[step.candidates[0]] };
 
   const next = applyFollowUp(s, answer, reply, now);
-  await saveMockSession(db, userId, sessionId, next, now);
+  await saveMockSession(db, userId, sessionId, next);
   return { sessionId, session: next };
 }
 
@@ -856,6 +860,7 @@ export async function mockFeedbackAction(input: {
   const { db, userId } = w;
   const stored = await loadMock(db, userId, input.sessionId);
   if (!stored) return { error: LOST };
+  if (stored.status === "running" && (input.answer?.trim().length ?? 0) > MAX_TURN_TEXT) return { error: TOO_LONG };
   let s: MockSession = { ...stored, durationSeconds: mockDuration(stored, input.durationSeconds) };
   const found = await findQuestion(db, userId, s.questionId, s.applicationId);
   if (!found) return { error: "Unknown question." };
@@ -863,7 +868,7 @@ export async function mockFeedbackAction(input: {
   if (s.status === "running") {
     const now = new Date().toISOString();
     s = closeMock(s, input.answer ?? null, now);
-    await saveMockSession(db, userId, input.sessionId, s, now);
+    await saveMockSession(db, userId, input.sessionId, s);
   }
 
   const said = s.turns.filter((t) => t.role === "candidate").map((t) => t.text).join(" ");

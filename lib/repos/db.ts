@@ -1,5 +1,6 @@
 import type { RowOf, TableName } from "./rows";
 import type { ImportPlanRow } from "../companies/import-review";
+import type { MockSession } from "../interview/mock";
 import type { ApiTokenRow, CompanyImportRow, SourcedJobRow } from "./rows";
 
 export type CompanyImportRpc = {
@@ -33,6 +34,19 @@ export type CreateApiTokenRpc = {
   p_token_hash: string;
   p_scope: "read" | "write";
   p_days: number;
+};
+
+/** Arguments of create_mock_session (migration 0033): opens a quick mock interview, returns its id. */
+export type CreateMockSessionRpc = {
+  p_user_id: string;
+  p_session: MockSession;
+};
+
+/** Arguments of save_mock_session (migration 0033): advances a running quick mock interview. */
+export type SaveMockSessionRpc = {
+  p_user_id: string;
+  p_id: string;
+  p_session: MockSession;
 };
 
 /**
@@ -88,6 +102,9 @@ export interface DbClient {
   rpc(name: "take_ai_call", args: TakeAiCallRpc): PromiseLike<DbResult<number>>;
   rpc(name: "create_api_token", args: CreateApiTokenRpc): PromiseLike<DbResult<ApiTokenRow>>;
   rpc(name: "apply_sourced_job_retirement", args: ApplySourcedJobRetirementRpc): PromiseLike<DbResult<null>>;
+  /** The session id; null = refused (not this user, not a fresh start, or not an advance of a running interview). */
+  rpc(name: "create_mock_session", args: CreateMockSessionRpc): PromiseLike<DbResult<string>>;
+  rpc(name: "save_mock_session", args: SaveMockSessionRpc): PromiseLike<DbResult<string>>;
 }
 
 export const LIST_LIMIT = 500;

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { FakeDb } from "../repos/fake-db";
-import { createMockSession } from "../repos/mock-sessions";
+import { createMockSession, saveMockSession } from "../repos/mock-sessions";
 import { listAttempts } from "../repos/answers";
 import { startMock, applyFollowUp, closeMock } from "../interview/mock";
 
@@ -15,8 +15,12 @@ it("stores total duration without using follow-up time to judge the main answer"
   const question = { id: "custom:q1", text: "Tell me about your work." };
   db.seed("interview_custom_questions", [{ id: "q1", user_id: "u1", text: question.text, created_at: "2026-11-29T00:00:00Z" }]);
   const main = "I led an onboarding pilot after interviewing customers about the hand-offs. I chose a shared queue with support and tracked how quickly customers received help through the new process.";
-  const session = closeMock(applyFollowUp(startMock(question, { tone: "neutral", maxFollowUps: 1 }, "2026-11-29T00:00:00Z"), main, { probe: "result", say: "What changed?" }, "2026-11-29T00:01:00Z"), "I measured the customer response time before the pilot and compared it with the next month.", "2026-11-29T00:04:00Z");
-  const id = await createMockSession(db, "u1", { ...session, durationSeconds: 240 }, "2026-11-29T00:04:00Z");
+  const start = startMock(question, { tone: "neutral", maxFollowUps: 1 }, "2026-11-29T00:00:00Z");
+  const followed = applyFollowUp(start, main, { probe: "result", say: "What changed?" }, "2026-11-29T00:01:00Z");
+  const session = closeMock(followed, "I measured the customer response time before the pilot and compared it with the next month.", "2026-11-29T00:04:00Z");
+  const id = await createMockSession(db, "u1", start);
+  await saveMockSession(db, "u1", id, followed);
+  await saveMockSession(db, "u1", id, { ...session, durationSeconds: 240 });
   const report = await mockFeedbackAction({ sessionId: id });
   expect(report.error).toBeUndefined();
   expect(report.signals?.durationSeconds).toBeNull();

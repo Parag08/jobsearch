@@ -417,7 +417,8 @@ function parseComparison(raw: unknown): ModelComparison | null {
 
 // ---- the session crosses the wire, so it is validated on the way back in -----------------
 
-const MAX_TURN_TEXT = 6000;
+/** The longest turn a stored session holds; a longer answer is refused, never cut. */
+export const MAX_TURN_TEXT = 6000;
 const MAX_TURNS = 2 * (MAX_FOLLOW_UPS + 1) + 2;
 
 const MockSessionSchema = z.object({
@@ -439,6 +440,41 @@ const MockSessionSchema = z.object({
     .min(1)
     .max(MAX_TURNS),
 });
+
+const SESSION_KEYS = new Set(["questionId", "durationSeconds", "applicationId", "tone", "maxFollowUps", "status", "turns"]);
+const TURN_KEYS = new Set(["role", "text", "probe", "at"]);
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** A stored session as public.mock_session_ok (migration 0033) accepts it: no unknown keys, probes only from the interviewer and within the limit. */
+function storableMockSession(raw: unknown): MockSession | null {
+  if (!isRecord(raw) || Object.keys(raw).some((k) => !SESSION_KEYS.has(k))) return null;
+  if (!Array.isArray(raw.turns) || raw.turns.some((t) => !isRecord(t) || Object.keys(t).some((k) => !TURN_KEYS.has(k)))) return null;
+  const parsed = MockSessionSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const s = parsed.data;
+  if (s.questionId.length > 300 || (s.applicationId?.length ?? 0) > 100) return null;
+  if (s.turns.some((t) => t.at.length > 64 || (t.probe && t.role !== "interviewer"))) return null;
+  if (s.turns.filter((t) => t.probe).length > s.maxFollowUps) return null;
+  return parseMockSession(s);
+}
+
+/** create_mock_session (migration 0033) opens only a fresh interview: the question asked, nothing else. */
+export function mockSessionStartOk(raw: unknown): boolean {
+  const s = storableMockSession(raw);
+  return !!s && s.status === "running" && s.durationSeconds === undefined && s.turns.length === 1 && s.turns[0].role === "interviewer" && !s.turns[0].probe;
+}
+
+/** save_mock_session (migration 0033): a running interview only grows by one exchange; its settings, earlier turns and time never go back. */
+export function mockSessionAdvanceOk(before: unknown, after: unknown): boolean {
+  const b = storableMockSession(before);
+  const a = storableMockSession(after);
+  if (!b || !a || b.status !== "running") return false;
+  if (a.questionId !== b.questionId || a.tone !== b.tone || a.maxFollowUps !== b.maxFollowUps || a.applicationId !== b.applicationId) return false;
+  if (a.turns.length < b.turns.length || a.turns.length > b.turns.length + 2) return false;
+  const same = (x: MockTurn, y: MockTurn) => x.role === y.role && x.text === y.text && x.probe === y.probe && x.at === y.at;
+  if (!b.turns.every((t, i) => same(t, a.turns[i]))) return false;
+  return b.durationSeconds === undefined || (a.durationSeconds !== undefined && a.durationSeconds >= b.durationSeconds);
+}
 
 export function parseMockSession(raw: unknown): MockSession {
   const s = MockSessionSchema.parse(raw);

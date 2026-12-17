@@ -4,18 +4,15 @@ import { HISTORY_LIMIT, many, one, oneOrNull, RepoError, type DbClient } from ".
 /**
  * Running quick mock interviews (migration 0025). The session is kept here, never round-tripped
  * through the browser, so a page cannot post one running session again and again; each turn
- * advances the stored copy, and scoring removes it.
+ * advances the stored copy, and scoring removes it. Owners cannot write the table: create and
+ * save go through create_mock_session / save_mock_session (migration 0033), which open only a
+ * fresh interview and only append to a running one.
  */
 const TABLE = "interview_mock_sessions";
 
-export async function createMockSession(db: DbClient, userId: string, session: MockSession, nowIso: string): Promise<string> {
+export async function createMockSession(db: DbClient, userId: string, session: MockSession): Promise<string> {
   // Starting a different practice is not permission to delete a paused transcript.
-  const row = await one(
-    db.from(TABLE).insert({ user_id: userId, question_id: session.questionId, status: session.status, session, created_at: nowIso, updated_at: nowIso }).select().single(),
-    TABLE,
-    "create",
-  );
-  return row.id;
+  return one(db.rpc("create_mock_session", { p_user_id: userId, p_session: session }), TABLE, "create");
 }
 
 export interface MockSessionSummary { id: string; questionId: string; applicationId: string | null; status: string; updatedAt: string }
@@ -31,12 +28,8 @@ export async function getMockSession(db: DbClient, userId: string, id: string): 
   return row ? row.session : null;
 }
 
-export async function saveMockSession(db: DbClient, userId: string, id: string, session: MockSession, nowIso: string): Promise<void> {
-  await one(
-    db.from(TABLE).update({ session, status: session.status, updated_at: nowIso }).eq("user_id", userId).eq("id", id).select().single(),
-    TABLE,
-    "save",
-  );
+export async function saveMockSession(db: DbClient, userId: string, id: string, session: MockSession): Promise<void> {
+  await one(db.rpc("save_mock_session", { p_user_id: userId, p_id: id, p_session: session }), TABLE, "save");
 }
 
 export async function deleteMockSession(db: DbClient, userId: string, id: string): Promise<void> {

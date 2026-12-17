@@ -481,7 +481,11 @@ export function MockInterview({ questionId, applicationId, questionText, turn, c
       clockRef.current = r.session.durationSeconds ?? clockRef.current;
       setClock(clockRef.current);
     }
-    if (r.error) return setError(r.error);
+    if (r.error) {
+      // Refused before the interview closed (e.g. a draft too long): it carries on.
+      if (sessionRef.current?.status === "running") endedRef.current = false;
+      return setError(r.error);
+    }
     if (answer) setDraft("");
     try { sessionStorage.removeItem(`interview:mock:${questionId}:${applicationId ?? "general"}`); } catch { /* storage unavailable */ }
     setSavedId(null);

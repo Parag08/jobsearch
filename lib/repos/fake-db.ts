@@ -1,7 +1,10 @@
 import { pgArray } from "./db";
-import type { ApplySourcedJobRetirementRpc, CompanyImportRpc, CreateApiTokenRpc, DbClient, DbResult, DbTable, TakeAiCallRpc } from "./db";
+import type {
+  ApplySourcedJobRetirementRpc, CompanyImportRpc, CreateApiTokenRpc, CreateMockSessionRpc, DbClient, DbResult, DbTable, SaveMockSessionRpc, TakeAiCallRpc,
+} from "./db";
 import type { ApiTokenRow, CompanyImportRow, RowOf, TableName } from "./rows";
 import { norm } from "../types";
+import { mockSessionAdvanceOk, mockSessionStartOk } from "../interview/mock";
 
 type Row = Record<string, unknown>;
 
@@ -152,7 +155,14 @@ export class FakeDb implements DbClient {
   rpc(name: "create_api_token", args: CreateApiTokenRpc): Promise<DbResult<ApiTokenRow>>;
   rpc(name: "take_ai_call", args: TakeAiCallRpc): Promise<DbResult<number>>;
   rpc(name: "apply_sourced_job_retirement", args: ApplySourcedJobRetirementRpc): Promise<DbResult<null>>;
-  async rpc(name: string, args: CompanyImportRpc | CreateApiTokenRpc | TakeAiCallRpc | ApplySourcedJobRetirementRpc): Promise<DbResult<CompanyImportRow | ApiTokenRow | number | null>> {
+  rpc(name: "create_mock_session", args: CreateMockSessionRpc): Promise<DbResult<string>>;
+  rpc(name: "save_mock_session", args: SaveMockSessionRpc): Promise<DbResult<string>>;
+  async rpc(
+    name: string,
+    args: CompanyImportRpc | CreateApiTokenRpc | TakeAiCallRpc | ApplySourcedJobRetirementRpc | CreateMockSessionRpc | SaveMockSessionRpc,
+  ): Promise<DbResult<CompanyImportRow | ApiTokenRow | number | string | null>> {
+    if (name === "create_mock_session") return this.createMockSession(args as CreateMockSessionRpc);
+    if (name === "save_mock_session") return this.saveMockSession(args as SaveMockSessionRpc);
     if (name === "create_api_token") return this.createApiToken(args as CreateApiTokenRpc);
     if (name === "take_ai_call") return this.takeAiCall(args as TakeAiCallRpc);
     if (name === "apply_sourced_job_retirement") return this.applySourcedJobRetirement(args as ApplySourcedJobRetirementRpc);
@@ -183,6 +193,26 @@ export class FakeDb implements DbClient {
     for (const { before, after } of writes) Object.assign(before, after);
     this.budget?.wrote(writes.map(({ before }) => before));
     return { data: null, error: null };
+  }
+
+  /** Mirrors create_mock_session (0033): only a fresh interview, stored as it crosses the wire. */
+  private async createMockSession({ p_user_id, p_session }: CreateMockSessionRpc): Promise<DbResult<string>> {
+    const session = JSON.parse(JSON.stringify(p_session)) as CreateMockSessionRpc["p_session"];
+    if (!mockSessionStartOk(session)) return { data: null, error: null };
+    const now = new Date().toISOString();
+    const { data, error } = await this.from("interview_mock_sessions")
+      .insert({ user_id: p_user_id, question_id: session.questionId, status: "running", session, created_at: now, updated_at: now }).select().single();
+    return { data: data?.id ?? null, error };
+  }
+
+  /** Mirrors save_mock_session (0033): the owner's running interview, advanced by at most one exchange. */
+  private async saveMockSession({ p_user_id, p_id, p_session }: SaveMockSessionRpc): Promise<DbResult<string>> {
+    const session = JSON.parse(JSON.stringify(p_session)) as SaveMockSessionRpc["p_session"];
+    const row = this.tableRows("interview_mock_sessions").find((r) => r.id === p_id && r.user_id === p_user_id && r.status === "running");
+    if (!row || !mockSessionAdvanceOk(row.session, session)) return { data: null, error: null };
+    const { data, error } = await this.from("interview_mock_sessions")
+      .update({ session, status: session.status, updated_at: new Date().toISOString() }).eq("user_id", p_user_id).eq("id", p_id).select().single();
+    return { data: data?.id ?? null, error };
   }
 
   /** Mirrors public.take_ai_call (migration 0025): a sliding window over the user's calls. */
