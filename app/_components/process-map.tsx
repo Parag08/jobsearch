@@ -40,7 +40,7 @@ const NETWORKING: Stage = {
   summary: "Talk to the people in that office - even before the role is posted",
   steps: [
     { name: "Find the people who work there", detail: "Alumni and contacts at the firms you are watching, in the office you want.", kind: "auto", coming: true },
-    { name: "Draft the first message", detail: "Short and specific, in your voice, grounded in your record.", kind: "ai", coming: true },
+    { name: "Draft the first message", detail: "Short and specific, in your voice, grounded in your record.", kind: "ai" },
     { name: "Have the conversation", detail: "A coffee chat before there is a posting is worth more than an application after it.", kind: "you" },
     { name: "Keep every conversation", detail: "Who you spoke to, what you learned, and when to follow up.", kind: "auto" },
     { name: "Ask for the referral", detail: "When the role opens, you already know who to ask.", kind: "you" },
@@ -87,7 +87,7 @@ const IMPROVE: Stage = {
     { name: "Log what happened", detail: "Close the application at the stage it reached. Closed is grey, never red.", kind: "you" },
     { name: "Find the pattern", detail: "Read across every outcome to see where applications stall - CV, screen, case or fit.", kind: "ai", coming: true },
     { name: "Get improvement pointers", detail: "Concrete changes to your CV, stories or case approach, drawn from that pattern.", kind: "ai", coming: true },
-    { name: "Drill your weakest area", detail: "Practice aimed at the dimension your interview scores are lowest on.", kind: "auto", coming: true },
+    { name: "Drill your weakest area", detail: "Practice aimed at the dimension your interview scores are lowest on.", kind: "auto" },
     { name: "Back to sourcing, sharper", detail: "The lessons go into your record, and the next search starts from a better place.", kind: "you" },
   ],
 };

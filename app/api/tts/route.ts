@@ -1,12 +1,14 @@
 import { getWorkspace } from "@/lib/db";
 import { ttsConfigFromEnv, ttsLedgerEntry, ttsRequest } from "@/lib/adapters/elevenlabs";
 import { logTokens } from "@/lib/repos/token-ledger";
+import { AiCallLimitError, takeAiCallFor } from "@/lib/services/ai-write";
 
 /**
  * POST /api/tts  { text: string }  ->  audio/mpeg
  * The interviewer's voice, via ElevenLabs. The key never leaves the server. 501 when
  * ElevenLabs is not configured - the client then uses the browser's voice. Signed-in
- * only, so nobody else spends the credits. Characters spoken go to the token ledger.
+ * only, so nobody else spends the credits; each line takes one call from the user's AI call
+ * window (429 past it, without reaching ElevenLabs). Characters spoken go to the token ledger.
  */
 export async function POST(req: Request): Promise<Response> {
   const cfg = ttsConfigFromEnv(process.env);
@@ -24,6 +26,13 @@ export async function POST(req: Request): Promise<Response> {
     r = ttsRequest(text, cfg);
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : "bad text" }, { status: 400 });
+  }
+
+  try {
+    await takeAiCallFor(w);
+  } catch (err) {
+    if (!(err instanceof AiCallLimitError)) throw err;
+    return Response.json({ error: err.message }, { status: 429, headers: { "retry-after": String(err.retryAfterSec) } });
   }
 
   const upstream = await fetch(r.url, r.init).catch(() => null);

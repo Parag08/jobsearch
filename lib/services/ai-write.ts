@@ -48,7 +48,7 @@ export function aiCallLimitFromEnv(env: Env): AiCallLimit {
 }
 
 /** Count one provider call against the caller's window, or throw before the provider is reached. */
-async function takeCall(w: AiCaller): Promise<void> {
+export async function takeAiCallFor(w: AiCaller): Promise<void> {
   const d = await takeAiCall(w.db, w.userId, aiCallLimitFromEnv(process.env));
   if (!d.allowed) throw new AiCallLimitError(d.retryAfterSec);
 }
@@ -85,7 +85,7 @@ export async function aiWrite(
   }
   const apiKey = env.AI_GATEWAY_API_KEY;
   if (!apiKey) throw new Error("No AI provider configured. Set AI_GATEWAY_API_KEY (see .env.example).");
-  await takeCall(w);
+  await takeAiCallFor(w);
   let out = "";
   for await (const d of streamGatewayText({ apiKey, ...opts })) out += d;
   return out;
@@ -105,10 +105,10 @@ export function withAiCallLimit(llm: UsageReportingLlm, w: AiCaller): UsageRepor
       return llm.lastUsage;
     },
     onUsage: (cb) => llm.onUsage(cb),
-    extractJdMeasured: async (rawJd) => (await takeCall(w), llm.extractJdMeasured(rawJd)),
-    summarizeNodeMeasured: async (nodeJson) => (await takeCall(w), llm.summarizeNodeMeasured(nodeJson)),
-    extractJd: async (rawJd) => (await takeCall(w), llm.extractJd(rawJd)),
-    summarizeNode: async (nodeJson) => (await takeCall(w), llm.summarizeNode(nodeJson)),
+    extractJdMeasured: async (rawJd) => (await takeAiCallFor(w), llm.extractJdMeasured(rawJd)),
+    summarizeNodeMeasured: async (nodeJson) => (await takeAiCallFor(w), llm.summarizeNodeMeasured(nodeJson)),
+    extractJd: async (rawJd) => (await takeAiCallFor(w), llm.extractJd(rawJd)),
+    summarizeNode: async (nodeJson) => (await takeAiCallFor(w), llm.summarizeNode(nodeJson)),
   };
 }
 
