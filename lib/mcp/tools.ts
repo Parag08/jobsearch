@@ -338,8 +338,6 @@ const pointProps = {
   },
 } as const;
 const targetsProp = { type: "array", items: { type: "string", maxLength: APPLY_LIMITS.target }, maxItems: APPLY_LIMITS.targets } as const;
-/** The agent path is always a signed-up user's workspace, never the demo. */
-const letterBank = () => letterBankFor({ mode: "live" });
 
 const APPLY_TOOLS: Tool[] = [
   {
@@ -373,7 +371,7 @@ const APPLY_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     async run({ db, userId }, args) {
-      return getCoverLetterForAgent({ db, bank: letterBank() }, userId, GetCoverLetterSchema.parse(args));
+      return getCoverLetterForAgent({ db, bank: await letterBankFor({ db, userId }) }, userId, GetCoverLetterSchema.parse(args));
     },
   },
   {
@@ -396,7 +394,7 @@ const APPLY_TOOLS: Tool[] = [
       additionalProperties: false,
     },
     async run({ db, userId, nowIso }, args) {
-      return saveCoverLetterForAgent({ db, bank: letterBank() }, userId, SaveCoverLetterSchema.parse(args), nowIso.slice(0, 10));
+      return saveCoverLetterForAgent({ db, bank: await letterBankFor({ db, userId }) }, userId, SaveCoverLetterSchema.parse(args), nowIso.slice(0, 10));
     },
   },
   {

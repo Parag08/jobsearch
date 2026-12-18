@@ -93,7 +93,7 @@ describe("MCP applying tools", () => {
     const ctx = ctxFor(db);
     const args = { id: "app-1", body: BODY, firmDetail: "Cognition opened a Singapore office" };
     await call(ctx, "save_cover_letter", args);
-    await editCoverLetter({ db, bank: letterBankFor({ mode: "live" }) }, "user-1", "app-1", BODY);
+    await editCoverLetter({ db, bank: await letterBankFor({ db, userId: "user-1" }) }, "user-1", "app-1", BODY);
 
     expect((await call(ctx, "save_cover_letter", args)).data).toMatchObject({ saved: false, kept: "user" });
     expect((await call(ctx, "save_cover_letter", { ...args, force: true })).data.saved).toBe(false);

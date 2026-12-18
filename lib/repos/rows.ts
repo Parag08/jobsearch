@@ -1,4 +1,5 @@
 import type { Taxonomy } from "../editorial/score";
+import { LetterBankSchema, type LetterBank } from "../cover-letter";
 import {
   ApplicationSchema,
   BulletSchema,
@@ -44,6 +45,8 @@ export interface ProfileRow {
   excluded_titles?: string[];
   /** Added by migration 0005: org name -> max CV points from that org. */
   org_caps?: Record<string, number>;
+  /** Added by migration 0035: the user's cover-letter bank; null until they have one. */
+  letter_bank?: unknown;
   /** Added by migration 0008: the user's tag vocabulary ({tags, seniorityHints}). */
   taxonomy?: Taxonomy | Record<string, never>;
   networks: unknown[];
@@ -542,6 +545,8 @@ export interface Profile {
   orgCaps?: Record<string, number>;
   /** The user's tag vocabulary: JD phrases -> tags, read by the CV scorer. DATA, from the corpus. */
   taxonomy?: Taxonomy;
+  /** The user's own cover-letter sentences (CLAUDE.md rule 4). Absent = the neutral bank. */
+  letterBank?: LetterBank;
 }
 
 export interface Brief {
@@ -717,7 +722,13 @@ export function toProfile(r: ProfileRow): Profile {
     cvExtras: r.cv_extras,
     orgCaps: r.org_caps ?? {},
     ...(r.taxonomy && "tags" in r.taxonomy ? { taxonomy: r.taxonomy as Taxonomy } : {}),
+    ...letterBankOf(r.letter_bank),
   };
+}
+
+function letterBankOf(json: unknown): { letterBank?: LetterBank } {
+  const parsed = LetterBankSchema.safeParse(json);
+  return parsed.success ? { letterBank: parsed.data } : {};
 }
 
 // ---- mappers: domain -> row (inserts omit id: the DB generates uuids) ---------
@@ -906,6 +917,7 @@ export function profileRow(p: Profile): ProfileRow {
     cv_extras: p.cvExtras,
     org_caps: p.orgCaps ?? {},
     taxonomy: p.taxonomy ?? {},
+    ...(p.letterBank ? { letter_bank: p.letterBank } : {}),
   };
 }
 

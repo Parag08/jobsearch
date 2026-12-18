@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CvDiff } from "../cv-diff";
 import type { Profile, StoredApplicationCv } from "../repos/rows";
+import { parseLetterBank } from "../cover-letter";
 import {
   ApplicationSchema,
   BulletSchema,
@@ -148,6 +149,8 @@ export interface CvbSource {
    * sync from the CVbuilder workspace never wipes it; wins over any maxPoints in profile.json.
    */
   orgCaps?: unknown;
+  /** letter-bank.json: the cover-letter sentences reused verbatim (lib/cover-letter). Owned by this repo. */
+  letterBank?: unknown;
 }
 
 // ---- what the import produces --------------------------------------------------
@@ -397,6 +400,7 @@ export function importCvbuilder(src: CvbSource, opts: ImportOptions): ImportedWo
       ...z.record(z.string(), z.number().int().positive()).parse(src.orgCaps ?? {}),
     },
     cvExtras: profileSrc.additional,
+    ...(src.letterBank !== undefined ? { letterBank: parseLetterBank(src.letterBank) } : {}),
     taxonomy: {
       tags: taxonomy.tags,
       ...(taxonomy.seniorityHints ? { seniorityHints: taxonomy.seniorityHints } : {}),

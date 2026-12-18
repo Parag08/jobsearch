@@ -187,7 +187,7 @@ export async function draftCoverLetterAction(applicationId: string, formData: Fo
   let message: string | null = null;
   try {
     const result = await draftCoverLetter(
-      { db, write, bank: letterBankFor(w), model },
+      { db, write, bank: await letterBankFor(w), model },
       userId,
       applicationId,
       inputs,
@@ -208,7 +208,7 @@ export async function editCoverLetterAction(applicationId: string, formData: For
   const w = await ws();
   const { db, userId } = w;
   try {
-    await editCoverLetter({ db, bank: letterBankFor(w) }, userId, applicationId, String(formData.get("body") ?? ""));
+    await editCoverLetter({ db, bank: await letterBankFor(w) }, userId, applicationId, String(formData.get("body") ?? ""));
   } catch (err) {
     letterError(applicationId, err instanceof Error ? err.message : "Saving failed.");
   }

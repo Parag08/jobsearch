@@ -23,7 +23,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ applicationId: 
   try {
     const deps = { db: w.db, files: w.files };
     const out = isLetter
-      ? await exportLetter({ ...deps, bank: letterBankFor(w) }, w.userId, applicationId, format as ExportFormat)
+      ? await exportLetter({ ...deps, bank: await letterBankFor(w) }, w.userId, applicationId, format as ExportFormat)
       : await exportCv(deps, w.userId, applicationId, format as ExportFormat);
     if (out.storageError) console.warn(`exportCv: file not stored - ${out.storageError}`);
     return new Response(Buffer.from(out.bytes), {
