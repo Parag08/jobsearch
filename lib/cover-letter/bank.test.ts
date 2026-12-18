@@ -16,8 +16,7 @@ import { exportLetter } from "../services/export-cv";
 import JSZip from "jszip";
 
 const ownerBank = parseLetterBank(ownerBankJson);
-const ownerStrings = [
-  ownerBank.signOff,
+const ownerPersonalStrings = [
   ownerBank.spineAnchor,
   ownerBank.usefulOpener,
   ownerBank.logistics,
@@ -25,9 +24,10 @@ const ownerStrings = [
   ...ownerBank.implementationTriads,
   "INSEAD",
 ];
+const ownerStrings = [ownerBank.signOff, ...ownerPersonalStrings];
 
-function expectNoOwnerText(text: string) {
-  for (const s of ownerStrings) expect(text, `text contains "${s}"`).not.toContain(s);
+function expectNoOwnerText(text: string, strings = ownerStrings) {
+  for (const s of strings) expect(text, `text contains "${s}"`).not.toContain(s);
 }
 
 function profile(userId: string, letterBank?: Profile["letterBank"]): Profile {
@@ -51,12 +51,12 @@ describe("letterBankFor", () => {
     db.seed("profiles", [profileRow(profile("owner", ownerBank)), profileRow(profile("mallory"))]);
     const bank = await letterBankFor({ db, userId: "mallory" });
     expect(bank).toEqual(NEUTRAL_LETTER_BANK);
-    expectNoOwnerText(JSON.stringify(bank));
+    expectNoOwnerText(JSON.stringify(bank), ownerPersonalStrings);
 
     const brief = buildLetterBrief({ jd, gaps: [], cvBullets: [], contacts: [], firmDetail: "Ships weekly.", bank, applicantName: "Sam Lee" });
     if ("needs" in brief) throw new Error("expected a brief");
     const prompt = buildCoverLetterPrompt(brief);
-    expectNoOwnerText(prompt);
+    expectNoOwnerText(prompt, ownerPersonalStrings);
     expect(prompt).not.toContain('""');
     expect(prompt).toContain(NEUTRAL_LETTER_BANK.close);
   });

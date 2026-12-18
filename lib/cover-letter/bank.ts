@@ -8,7 +8,7 @@ import { parseLetterBank, type LetterBank } from "./index";
  * (CLAUDE.md rules 3 and 4).
  */
 export const NEUTRAL_LETTER_BANK: LetterBank = parseLetterBank({
-  signOff: "Kind regards,",
+  signOff: "Yours sincerely,",
   spineAnchor: "",
   usefulOpener: "That is where I believe I can contribute to your team.",
   logistics: "",
