@@ -89,6 +89,7 @@ create table profiles (
   cv_extras jsonb not null default '[]',             -- CV closing blocks: [{id,label,text,locked,tailorable}]
   org_caps jsonb not null default '{}',              -- org name -> max CV points (0005)
   taxonomy jsonb not null default '{}',              -- {tags: {tag: [jd phrases]}, seniorityHints} for the CV scorer (0008)
+  letter_bank jsonb,                                 -- cover-letter sentences reused verbatim; null = neutral bank (0035)
   created_at timestamptz not null default now()
 );
 

@@ -3,6 +3,7 @@ import points from "@/data/demo/points.json";
 import taxonomy from "@/data/demo/taxonomy.json";
 import archetypes from "@/data/demo/archetypes.json";
 import orgCaps from "@/data/demo/org-caps.json";
+import letterBank from "@/data/demo/letter-bank.json";
 import app_archetype_product_management from "@/data/demo/applications/archetype-product-management.json";
 import app_archetype_product_strategy from "@/data/demo/applications/archetype-product-strategy.json";
 import app_archetype_project_management from "@/data/demo/applications/archetype-project-management.json";
@@ -28,6 +29,7 @@ export const DEMO_SOURCE: CvbSource = {
   taxonomy,
   archetypes,
   orgCaps,
+  letterBank,
   applications: [app_archetype_product_management, app_archetype_product_strategy, app_archetype_project_management, app_atlas_mobility_product_lead, app_generic, app_kestrel_ai_pm_platform, app_lumen_bank_senior_pm, app_master, app_orchard_commerce_strategy, app_tidewater_health_program_manager],
 };
 

@@ -34,6 +34,7 @@ const source = {
   archetypes: readJson("archetypes.json"),
   applications,
   orgCaps: existsSync(join(dataDir, "org-caps.json")) ? readJson("org-caps.json") : undefined,
+  letterBank: existsSync(join(dataDir, "letter-bank.json")) ? readJson("letter-bank.json") : undefined,
 };
 
 const today = new Date().toISOString().slice(0, 10);

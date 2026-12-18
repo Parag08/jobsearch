@@ -39,6 +39,7 @@ function loadCorpus(dataDir: string): ImportedWorkspace {
       archetypes: readJson("archetypes.json"),
       applications,
       orgCaps: existsSync(join(dataDir, "org-caps.json")) ? readJson("org-caps.json") : undefined,
+      letterBank: existsSync(join(dataDir, "letter-bank.json")) ? readJson("letter-bank.json") : undefined,
     },
     { userId: DEMO_USER_ID },
   );

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { importCvbuilder } from "./cvbuilder";
+import { parseLetterBank } from "../cover-letter";
 import { toSeedSql } from "./seed-sql";
 import { MasterCvSchema, type Bullet } from "../types";
 
@@ -25,6 +26,7 @@ const source = {
   archetypes: readJson("archetypes.json"),
   applications: applicationFiles.map((f) => readJson("applications", f)),
   orgCaps: readJson("org-caps.json"),
+  letterBank: readJson("letter-bank.json"),
 };
 
 // No `today`: the import must be reproducible, or the committed-seed guard
@@ -47,6 +49,8 @@ describe("the real CVbuilder workspace", () => {
     expect(ws.profile.visaContext).toMatch(/Dependant's Pass/);
     // the per-org caps (CLAUDE.md rule 3) survive a sync because this repo owns org-caps.json
     expect(ws.profile.orgCaps).toEqual({ "Valeo Health": 2, "EverHaus Group": 2 });
+    // the cover-letter bank is the owner's own profile data (CLAUDE.md rule 4), carried by seed.sql
+    expect(ws.profile.letterBank).toEqual(parseLetterBank(source.letterBank));
     expect(ws.profile.contactLines.length).toBeGreaterThan(0);
     expect(ws.profile.cvExtras.length).toBe(source.profile.additional.length);
     expect(ws.profile.roleFamilies).toEqual(

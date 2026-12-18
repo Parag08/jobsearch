@@ -90,14 +90,17 @@ export function buildCoverLetterPrompt(b: LetterBrief): string {
     "Output exactly three paragraphs separated by one blank line. No salutation, no sign-off, no headings, no bullets.",
     b.bank.wordRange ? `Roughly ${b.bank.wordRange[0]}-${b.bank.wordRange[1]} words in total.` : "About one page.",
     "",
-    "Paragraph 1 - the career spine: compress the career into one paragraph and end it with this sentence, verbatim:",
-    `"${b.bank.spineAnchor}"`,
+    ...(b.bank.spineAnchor.trim()
+      ? ["Paragraph 1 - the career spine: compress the career into one paragraph and end it with this sentence, verbatim:", `"${b.bank.spineAnchor}"`]
+      : ["Paragraph 1 - the career spine: compress the career into one paragraph, using only the CV lines below. Do not state a school, degree, date or availability."]),
     "Paragraph 2 - why this firm: open by admitting scepticism of marketing, then earn the interest with the firm detail below, and close by turning it into a want.",
     "Paragraph 3 - where I would be useful: begin with this sentence, verbatim:",
     `"${b.bank.usefulOpener}"`,
     `Then argue that having lived on the implementation side, the applicant knows how good recommendations die: ${b.implementationTriad}.`,
     "Where it fits, address the honest gaps below as things to learn, never as experience the applicant has.",
-    `End paragraph 3 with these two sentences, verbatim: "${b.bank.logistics}" "${b.bank.close}"`,
+    b.bank.logistics.trim()
+      ? `End paragraph 3 with these two sentences, verbatim: "${b.bank.logistics}" "${b.bank.close}"`
+      : `End paragraph 3 with this sentence, verbatim: "${b.bank.close}"`,
     "",
     "Voice rules - follow all of them:",
     "- No contractions (I have, it is, do not).",
