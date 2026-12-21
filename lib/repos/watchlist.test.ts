@@ -4,8 +4,6 @@ import { FakeDb } from "./fake-db";
 import {
   addWatchlistEntry,
   listWatchlist,
-  removeWatchlistEntry,
-  setWatchlistActive,
   toWatchlistEntry,
   watchlistRow,
 } from "./watchlist";
@@ -35,30 +33,13 @@ describe("watchlist repo", () => {
   it("listWatchlist filters by user and optionally by active, ordered by company", async () => {
     const db = new FakeDb();
     await addWatchlistEntry(db, "u1", beta);
-    await addWatchlistEntry(db, "u1", acme);
+    await addWatchlistEntry(db, "u1", { ...acme, active: false });
     await addWatchlistEntry(db, "u2", acme);
     expect((await listWatchlist(db, "u1")).map((w) => w.company)).toEqual(["Acme Corp", "Beta Labs"]);
     expect(await listWatchlist(db, "u3")).toEqual([]);
 
-    const [a] = await listWatchlist(db, "u1");
-    await setWatchlistActive(db, "u1", a!.id, false);
     expect((await listWatchlist(db, "u1", { active: true })).map((w) => w.company)).toEqual(["Beta Labs"]);
     expect((await listWatchlist(db, "u1", { active: false })).map((w) => w.company)).toEqual(["Acme Corp"]);
-  });
-
-  it("setWatchlistActive is scoped to the user (another user's id is not found)", async () => {
-    const db = new FakeDb();
-    const saved = await addWatchlistEntry(db, "u1", acme);
-    await expect(setWatchlistActive(db, "u2", saved.id, false)).rejects.toThrow(/watchlist\.setActive/);
-  });
-
-  it("removeWatchlistEntry deletes only that user's row", async () => {
-    const db = new FakeDb();
-    const mine = await addWatchlistEntry(db, "u1", acme);
-    await addWatchlistEntry(db, "u2", acme);
-    await removeWatchlistEntry(db, "u1", mine.id);
-    expect(await listWatchlist(db, "u1")).toEqual([]);
-    expect(await listWatchlist(db, "u2")).toHaveLength(1);
   });
 
   it("row mappers round-trip (snake <-> camel) and zod-validate at the boundary", () => {

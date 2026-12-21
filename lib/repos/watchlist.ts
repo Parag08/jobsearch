@@ -1,5 +1,5 @@
 import { WatchlistEntrySchema, type NewWatchlistEntry, type WatchlistEntry } from "../watchlist/types";
-import { manyByPage, one, RepoError, type DbClient } from "./db";
+import { manyByPage, one, type DbClient } from "./db";
 import type { WatchlistRow } from "./rows";
 
 export type { WatchlistRow };
@@ -70,23 +70,4 @@ export async function listWatchlist(
   if (opts.active !== undefined) q = q.eq("active", opts.active);
   const rows = await manyByPage(q.order("company").order("id"), "watchlist", "list");
   return rows.map(toWatchlistEntry);
-}
-
-export async function setWatchlistActive(
-  db: DbClient,
-  userId: string,
-  id: string,
-  active: boolean,
-): Promise<WatchlistEntry> {
-  const row = await one(
-    db.from("watchlist").update({ active }).eq("user_id", userId).eq("id", id).select().single(),
-    "watchlist",
-    "setActive",
-  );
-  return toWatchlistEntry(row);
-}
-
-export async function removeWatchlistEntry(db: DbClient, userId: string, id: string): Promise<void> {
-  const { error } = await db.from("watchlist").delete().eq("user_id", userId).eq("id", id);
-  if (error) throw new RepoError("watchlist", "remove", error.message);
 }
