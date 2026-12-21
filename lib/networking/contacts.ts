@@ -1,5 +1,5 @@
 import { nextFollowupDate } from "../outreach";
-import { norm, WarmthSchema, type Contact, type Interaction, type Warmth } from "../types";
+import { WarmthSchema, type Contact, type Interaction, type Warmth } from "../types";
 import type { NewContact } from "../repos/contacts";
 
 /**
@@ -120,15 +120,4 @@ export function followupLabel(date: string, today: string): string {
   if (d === 1) return "Follow up tomorrow";
   if (d > 1) return `Follow up in ${d} days`;
   return `${-d} ${d === -1 ? "day" : "days"} overdue`;
-}
-
-/** People per company (keyed by norm), for the Watchlist's company rows. */
-export function countByCompany(contacts: Contact[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const c of contacts) {
-    if (!c.company) continue;
-    const k = norm(c.company);
-    m.set(k, (m.get(k) ?? 0) + 1);
-  }
-  return m;
 }

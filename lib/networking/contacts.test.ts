@@ -3,7 +3,6 @@ import type { Contact } from "../types";
 import {
   afterInteraction,
   contactFromForm,
-  countByCompany,
   followupLabel,
   nameFromLinkedInSlug,
   networkSections,
@@ -124,13 +123,5 @@ describe("followupLabel", () => {
     expect(followupLabel("2026-11-15", "2026-11-20")).toBe("5 days overdue");
     expect(followupLabel("2026-11-21", "2026-11-20")).toBe("Follow up tomorrow");
     expect(followupLabel("2026-11-27", "2026-11-20")).toBe("Follow up in 7 days");
-  });
-});
-
-describe("countByCompany", () => {
-  it("counts people per company, matching names loosely", () => {
-    const m = countByCompany([c({ company: "Kestrel AI" }), c({ company: "kestrel ai " }), c({ company: null })]);
-    expect(m.get("kestrel ai")).toBe(2);
-    expect(m.size).toBe(1);
   });
 });
