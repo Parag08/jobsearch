@@ -21,7 +21,6 @@ const FactSchema = z.object({
   ask: z.array(z.string()).min(1),
   text: z.string().min(1),
 });
-export type CaseFact = z.infer<typeof FactSchema>;
 
 const ExhibitSchema = z.object({
   title: z.string().min(1),
