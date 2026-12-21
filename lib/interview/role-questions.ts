@@ -41,7 +41,7 @@ export const ROLE_QUESTION_LIMITS = {
 const L = ROLE_QUESTION_LIMITS;
 const opt = (max: number) => z.string().trim().min(1).max(max).nullable().optional();
 
-export const RoleQuestionInputSchema = z.object({
+const RoleQuestionInputSchema = z.object({
   externalRef: z.string().trim().min(1).max(200),
   competency: z.string().trim().min(1).max(80),
   text: z.string().trim().min(1).max(L.text),
@@ -54,7 +54,6 @@ export const RoleQuestionInputSchema = z.object({
   /** A sample exchange for this question, built on the model answer (checked against it on save). */
   rolePlay: RolePlayInputSchema.optional(),
 });
-export type RoleQuestionInput = z.infer<typeof RoleQuestionInputSchema>;
 
 export const RoleInterviewInputSchema = z
   .object({
@@ -100,7 +99,7 @@ export interface RoleQuestion extends CompanyQuestion {
   contextLabel: string;
 }
 
-export const ROLE_CONTEXT_LABEL = "Interview brief";
+const ROLE_CONTEXT_LABEL = "Interview brief";
 
 /**
  * Stored questions as interview-tab questions, grouped by application in position order.
