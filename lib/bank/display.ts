@@ -1,15 +1,13 @@
 /**
  * How the Bank tab presents the bullet bank (DESIGN.md section 5, Bank): strength as three
- * coloured bands, tags in sentence case without repeats, deferred nudges as plain to-dos,
+ * coloured bands, deferred nudges as plain to-dos,
  * and the edit form read back into a point. Pure, so the page and the actions stay thin.
  */
-import { familyLabel } from "../pipeline-display";
 import { capStrength, needsMetric } from "../onboarding";
 import type { Nudge } from "../onboarding/nudges";
 import type { BulletVariant } from "../types";
 
 export const DEFAULT_STRENGTH = 3;
-export const MAX_SKILL_CHIPS = 4;
 const QUOTE_CHARS = 70;
 
 export type StrengthBand = "strong" | "solid" | "weak";
@@ -33,20 +31,6 @@ export function strengthMix(bullets: { strength?: number }[]): Record<StrengthBa
   const mix = { strong: 0, solid: 0, weak: 0 };
   for (const b of bullets) mix[strengthBand(b.strength)] += 1;
   return mix;
-}
-
-/** The family as the one coloured tag, then up to `max` distinct skills in sentence case. */
-export function chipsFor(b: { roleFamily: string; skills: string[] }, max = MAX_SKILL_CHIPS) {
-  const family = familyLabel(b.roleFamily);
-  const seen = new Set([family.toLowerCase()]);
-  const all: string[] = [];
-  for (const s of b.skills) {
-    const label = familyLabel(s);
-    if (!label || seen.has(label.toLowerCase())) continue;
-    seen.add(label.toLowerCase());
-    all.push(label);
-  }
-  return { family, skills: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
 /** Recent = the dates mention this year or last, or say present/now. */
