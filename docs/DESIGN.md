@@ -828,8 +828,8 @@ Refined 2026-11-19 (docs/UI-CRITIQUE.md section 10, W1-W10).
 - **Header:** companies · open roles · in pipeline; **Check for new roles** (primary) only
   when a company is active. Boards are read when you press it; nothing runs on a schedule,
   so no copy promises "daily".
-- **Roles found:** best fit, then newest, with roles already in the pipeline last
-  (`lib/watchlist/display.ts` `orderRoles`). Each row: monogram, title opening the posting,
+- **Roles found:** best fit, then newest, with roles already in the pipeline last.
+  Each row: monogram, title opening the posting,
   "Company · City · Posted 3 days ago · via Greenhouse", a Fit tag, then **Apply**
   (a small accent pill, "Saving…" while it runs) and **Dismiss**. A saved row dims its title
   and shows **In pipeline · Open** in the progress green. Twenty shown, then "Show all N".
