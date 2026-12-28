@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { FakeDb } from "./fake-db";
 import { companyFromSeed } from "../companies/types";
-import { listCompanies, upsertCompanies, watchableCompanies } from "./companies";
+import { listCompanies, upsertCompanies } from "./companies";
 
 const grab = companyFromSeed({ company: "Grab", type: "regional-platform", careersUrl: "https://grab.careers/", ats: "smartrecruiters", token: "grab" });
 const dbs = companyFromSeed({ company: "DBS Bank", type: "bank", careersUrl: "https://www.dbs.com/careers" });
@@ -34,13 +34,6 @@ describe("company directory repo", () => {
     await upsertCompanies(db, [grab, dbs, stripe]);
     const banks = await listCompanies(db, { type: "bank" });
     expect(banks.map((c) => c.name)).toEqual(["DBS Bank"]);
-  });
-
-  it("watchableCompanies returns only those with a verified board", async () => {
-    const db = new FakeDb();
-    await upsertCompanies(db, [grab, dbs, stripe]);
-    const names = (await watchableCompanies(db)).map((c) => c.name).sort();
-    expect(names).toEqual(["Grab", "Stripe"]);
   });
 
   it("upserting an empty list is a no-op, not an error", async () => {

@@ -60,13 +60,3 @@ export async function listCompanies(db: DbClient, opts: ListCompaniesOptions = {
   const rows = await manyByPage(q.order("name"), "companies", "list");
   return rows.map(toCompany);
 }
-
-/**
- * Only companies a refresh could actually read today. An "unknown" board is
- * kept in the directory deliberately - it is the queue for the HTML route -
- * but offering it as one click to watch would promise a refresh that cannot run.
- */
-export async function watchableCompanies(db: DbClient): Promise<Company[]> {
-  const all = await listCompanies(db);
-  return all.filter((c) => c.ats !== "unknown" && c.token !== null);
-}
