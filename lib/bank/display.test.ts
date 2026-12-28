@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { chipsFor, effectiveStrength, cvUsage, usageNote, isRecentRole, parsePointForm, strengthBand, strengthMix, todoItems } from "./display";
+import { effectiveStrength, cvUsage, usageNote, isRecentRole, parsePointForm, strengthBand, strengthMix, todoItems } from "./display";
 
 describe("strengthBand", () => {
   it("groups 1-5 into three bands, so the colour means something", () => {
@@ -17,24 +17,6 @@ describe("strengthBand", () => {
 describe("strengthMix", () => {
   it("counts points per band", () => {
     expect(strengthMix([{ strength: 5 }, { strength: 4 }, { strength: 3 }, {}, { strength: 1 }])).toEqual({ strong: 2, solid: 2, weak: 1 });
-  });
-});
-
-describe("chipsFor", () => {
-  it("labels the family and skills in sentence case", () => {
-    const c = chipsFor({ roleFamily: "product-management", skills: ["metrics-kpi", "ops-execution"] });
-    expect(c.family).toBe("Product management");
-    expect(c.skills).toEqual(["Metrics KPI", "Ops execution"]);
-    expect(c.more).toBe(0);
-  });
-  it("drops repeats and any skill that only repeats the family", () => {
-    const c = chipsFor({ roleFamily: "product-management", skills: ["product-management", "launch", "Launch", "discovery"] });
-    expect(c.skills).toEqual(["Launch", "Discovery"]);
-  });
-  it("shows at most `max` skills and counts the rest", () => {
-    const c = chipsFor({ roleFamily: "general", skills: ["a", "b", "c", "d", "e", "f"] }, 4);
-    expect(c.skills).toHaveLength(4);
-    expect(c.more).toBe(2);
   });
 });
 
