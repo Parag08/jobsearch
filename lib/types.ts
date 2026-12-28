@@ -18,7 +18,6 @@ export const ClosedReasonSchema = z.enum(["won", "lost", "withdrawn", "ghosted"]
 export type ClosedReason = z.infer<typeof ClosedReasonSchema>;
 
 export const RoleFamilySchema = z.string().min(1); // e.g. "product-management"
-export type RoleFamily = z.infer<typeof RoleFamilySchema>;
 
 /** The structured extraction of a JD - parsed ONCE, reused everywhere (token rule #1). */
 export const JdExtractSchema = z.object({
